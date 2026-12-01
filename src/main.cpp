@@ -108,14 +108,15 @@ lemlib::OdomSensors sensors(
 
 
 // drive curves
+constexpr int driveStickDeadband = 3;
 lemlib::ExpoDriveCurve throttleCurve(
-    3,
+    driveStickDeadband,
     5,
     1.019
 );
 
 lemlib::ExpoDriveCurve steerCurve(
-    3,
+    driveStickDeadband,
     4,
     1.03
 );
@@ -339,15 +340,15 @@ void initialize() {
 
     // lift.reset();
 
-    claw.open();
+    // claw.open();
 
-    pros::delay(3000);
+    // pros::delay(3000);
 
-    claw.close();
+    // claw.close();
 
-    pros::delay(200);
+    // pros::delay(200);
 
-    lift.foldInSize(wrist);
+    // lift.foldInSize(wrist);
 
     // ==========================================
     // 5. START TELEMETRY TASK
@@ -392,7 +393,9 @@ void autonomous() {
     pros::lcd::print(5, "Starting auton ID: %d", selectedId);
 
     if (controller.get_digital_new_press(pros::E_CONTROLLER_DIGITAL_DOWN)){
-        test_5();
+        //auton2();
+        //single_pin_blue();
+        autonskills();
         return;
     }
 
@@ -417,9 +420,6 @@ void autonomous() {
 
         case 4:
             autonskills();
-            break;
-        case 5:
-            test_5();
             break;
         default:
             pros::lcd::print(5, "Invalid auton ID!");
@@ -456,12 +456,9 @@ void opcontrol() {
     lift.getMotorGroup().set_brake_mode_all(pros::E_MOTOR_BRAKE_HOLD);
 
     bool drivetrainLocked = false;
-    leftMotors.set_brake_mode_all(pros::E_MOTOR_BRAKE_COAST);
-    rightMotors.set_brake_mode_all(pros::E_MOTOR_BRAKE_COAST);
+    chassis.setBrakeMode(pros::E_MOTOR_BRAKE_BRAKE);
 
-    std::uint32_t outtakeRemainingMs = 0;
-    std::uint32_t lastOuttakeUpdate = pros::millis();
-    std::uint32_t lastOuttakeRumble = 0;
+    bool outtakeActive = false;
 
     AutoGrabState autoGrabState = AutoGrabState::ARMED;
     std::uint32_t distanceClearStart = 0;
@@ -472,9 +469,8 @@ void opcontrol() {
         if (controller.get_digital_new_press(pros::E_CONTROLLER_DIGITAL_LEFT)) {
             drivetrainLocked = !drivetrainLocked;
             const auto brakeMode = drivetrainLocked ? pros::E_MOTOR_BRAKE_HOLD
-                                                    : pros::E_MOTOR_BRAKE_COAST;
-            leftMotors.set_brake_mode_all(brakeMode);
-            rightMotors.set_brake_mode_all(brakeMode);
+                                                    : pros::E_MOTOR_BRAKE_BRAKE;
+            chassis.setBrakeMode(brakeMode);
             if (drivetrainLocked) {
                 // Command each drive motor to stay at its current encoder position.
                 leftMotors.move_relative(0, 100);
@@ -494,8 +490,11 @@ void opcontrol() {
             if (controller.get_digital_new_press(pros::E_CONTROLLER_DIGITAL_DOWN)){
                 selector.showPracticeTelemetry();
                 chassis.arcade(0, 0);
-                test_5();
+                autonskills();
                 //auton2();
+                // testing_ds();
+                // chassis.setBrakeMode(pros::E_MOTOR_BRAKE_BRAKE);
+                //single_pin_blue();
             }
 
             // Read the confirmed autonomous ID.
@@ -536,10 +535,6 @@ void opcontrol() {
                         autonskills();
                         break;
                     
-                    case 5:
-                        test_5();
-                        break;
-                    
 
                     default:
                         pros::lcd::print(5, "Invalid auton ID!");
@@ -559,10 +554,21 @@ void opcontrol() {
         // This runs even when no auton is selected.
         // =========================================
 
-        if (!drivetrainLocked) {
+        const bool distanceTestPressed = controller.get_digital_new_press(pros::E_CONTROLLER_DIGITAL_UP);
+        if (!drivetrainLocked && distanceTestPressed) {
+            chassis.arcade(0, 0);
+            testing_ds();
+            chassis.setBrakeMode(pros::E_MOTOR_BRAKE_BRAKE);
+        } else if (!drivetrainLocked) {
             const int leftY = controller.get_analog(pros::E_CONTROLLER_ANALOG_LEFT_Y);
             const int rightX = controller.get_analog(pros::E_CONTROLLER_ANALOG_RIGHT_X);
-            chassis.arcade(leftY, rightX);
+            if (leftY >= -driveStickDeadband && leftY <= driveStickDeadband &&
+                rightX >= -driveStickDeadband && rightX <= driveStickDeadband) {
+                leftMotors.brake();
+                rightMotors.brake();
+            } else {
+                chassis.arcade(leftY, rightX);
+            }
         }
 
 
@@ -574,7 +580,7 @@ void opcontrol() {
                 pros::E_CONTROLLER_DIGITAL_B)) {
             claw.open();
             wrist.moveDOWN();
-            outtakeRemainingMs = 0;
+            outtakeActive = false;
             start_intake_pick_up();
 
         }
@@ -668,58 +674,25 @@ void opcontrol() {
 
 
         // =========================================
-        // Y = OUTTAKE
-        // Each press adds 235 ms.
+        // Y = toggle continuous outtake.
         // =========================================
 
-        const std::uint32_t outtakeNow = pros::millis();
-
-        const std::uint32_t outtakeElapsed =
-            outtakeNow - lastOuttakeUpdate;
-
-        lastOuttakeUpdate = outtakeNow;
-
-        const bool outtakeWasRunning = outtakeRemainingMs > 0;
-
-        outtakeRemainingMs =
-            outtakeElapsed >= outtakeRemainingMs
-                ? 0
-                : outtakeRemainingMs - outtakeElapsed;
-
-        const bool outtakePressed =
-            controller.get_digital_new_press(
-                pros::E_CONTROLLER_DIGITAL_Y
-            );
-
-        if (outtakePressed) {
+        if (controller.get_digital_new_press(pros::E_CONTROLLER_DIGITAL_Y)) {
             cancel_intake_pick_up();
-            if (outtakeRemainingMs == 0) {
+            outtakeActive = !outtakeActive;
+            if (outtakeActive) {
+                intake.spinOutward();
                 controller.rumble(".");
-                lastOuttakeRumble = outtakeNow;
+            } else {
+                intake.stop();
             }
-
-            outtakeRemainingMs += 235U;
-        }
-
-        if (outtakeRemainingMs > 0) {
-
-            intake.spinOutward();
-
-            if (outtakeNow - lastOuttakeRumble >= 300U) {
-                controller.rumble(".");
-                lastOuttakeRumble = outtakeNow;
-            }
-
-        } else if (outtakeWasRunning) {
-
-            intake.stop();
         }
 
         // X = cancel outtake.
         if (controller.get_digital(
                 pros::E_CONTROLLER_DIGITAL_X)) {
 
-            outtakeRemainingMs = 0;
+            outtakeActive = false;
             cancel_intake_pick_up();
             intake.stop();
         }
@@ -728,12 +701,6 @@ void opcontrol() {
         // =========================================
         // LIFT CONTROL
         // =========================================
-
-        // Up starts the preset; the existing update loop keeps driving responsive.
-        if (controller.get_digital_new_press(pros::E_CONTROLLER_DIGITAL_UP)) {
-            cancel_intake_pick_up();
-            lift.moveToMatchloadHeight();
-        }
 
         if (controller.get_digital(pros::E_CONTROLLER_DIGITAL_R1)) {
 

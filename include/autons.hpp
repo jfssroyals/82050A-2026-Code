@@ -18,15 +18,17 @@ extern pros::Distance objectSensor;
 extern pros::Distance sideDistanceSensor;
 
 // auton routines
-void right3pin();
 void left3pin();
 void auton1();
 void auton2();
-void autonskills();
+enum class StackSearchDirection { Left, Right };
+bool turnToStack(StackSearchDirection direction);
+bool driveToStack(int leftBackgroundMm, int rightBackgroundMm);
+bool alignByClawDistance();
+void testing_ds();
 void toggleDriveSequence();
-void matchload();
-void test_5();
-void test_6(); // testing to get matchloader in auton skills
+void autonskills();
+void single_pin_blue();
 
 // Blocking: open claw and intake until port 4 detects an object for >1 second,
 // then stop intake, lower briefly, grip, raise, and flip wrist up.
@@ -39,5 +41,3 @@ bool intake_pick_up_active();
 // Wait up to five seconds for one continuous second of object detection.
 bool waitForObject();
 void match_load_ready();
-void autonMatchloadTest();
-void align_pose(double straight);

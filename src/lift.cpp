@@ -133,7 +133,7 @@ bool Lift::lowerUntilStopped(int timeoutMs) {
         return false;
     }
 
-    manual(-20);
+    manual(-80);
     const auto start = pros::millis();
     auto stationarySince = start;
     bool stalled = false;
