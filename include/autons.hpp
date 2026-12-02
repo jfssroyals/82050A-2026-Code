@@ -23,7 +23,7 @@ void auton1();
 void auton2();
 enum class StackSearchDirection { Left, Right };
 bool turnToStack(StackSearchDirection direction);
-bool driveToStack(int leftBackgroundMm, int rightBackgroundMm);
+bool driveToStack();
 bool alignByClawDistance();
 void testing_ds();
 void toggleDriveSequence();

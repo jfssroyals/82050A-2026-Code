@@ -12,6 +12,7 @@
 #include <cstdint>
 
 extern pros::Distance sideDistanceSensor;
+extern pros::Imu imu;
 extern pros::MotorGroup leftMotors;
 extern pros::MotorGroup rightMotors;
 
@@ -25,13 +26,18 @@ void update_intake_pick_up(std::uint32_t detectionHoldMs, bool latchDetection);
 
 // Positive X decreases the distance to the wall on the robot's right at heading 0.
 constexpr int wallDistanceToXSign = -1;
+pros::Distance leftSideDistanceSensor(6);
+
+bool isValidSideDistance(int distanceMm) {
+    return distanceMm != PROS_ERR && distanceMm > 0 && distanceMm < 9999;
+}
 
 int readStableWallDistanceMm() {
     int samples[5];
     for (int i = 0; i < 5; ++i) {
         if (i > 0) pros::delay(25);
         samples[i] = sideDistanceSensor.get();
-        if (samples[i] == PROS_ERR || samples[i] <= 0 || samples[i] == 9999) return PROS_ERR;
+        if (!isValidSideDistance(samples[i])) return PROS_ERR;
     }
 
     std::sort(samples, samples + 5);
@@ -50,6 +56,43 @@ void correctXFromWall(int baselineWallDistance) {
     const float measuredX = wallDistanceToXSign * (wallDistance - baselineWallDistance) / 25.4f;
     chassis.setPose(measuredX, pose.y, pose.theta);
 }
+
+void pickUpMatchloadSinglePin() {
+    // Face the loader and open claw
+    chassis.turnToHeading(180, 3000);
+    chassis.waitUntilDone();
+    claw.open();
+
+    // Drive into the loader while tracking the wall on the left.
+    constexpr int pickupThrottle = 76; // 60% of the 127-point arcade range.
+    constexpr int pickupWallGapMm = 100;
+    const std::uint32_t pickupStart = pros::millis();
+    while (pros::millis() - pickupStart < 1000U) {
+        const int leftMm = leftSideDistanceSensor.get();
+        float targetHeading = 180.0f;
+        if (isValidSideDistance(leftMm)) {
+            const int gapErrorMm = leftMm - pickupWallGapMm;
+            if (std::abs(gapErrorMm) > 5) {
+                targetHeading += std::clamp(-0.35f * gapErrorMm, -12.0f, 12.0f);
+            }
+        }
+
+        const float heading = chassis.getPose().theta;
+        int turn = 0;
+        if (std::isfinite(heading)) {
+            const float headingError = std::remainder(targetHeading - heading, 360.0f);
+            turn = static_cast<int>(std::round(std::clamp(2.0f * headingError, -25.0f, 25.0f)));
+        }
+        chassis.arcade(pickupThrottle, turn, true);
+        pros::delay(20);
+    }
+    chassis.arcade(0, 0);
+    claw.close();
+    pros::delay(200);
+    lift.manual(100);
+    pros::delay(150);
+    lift.stop();
+}
 }
 
 bool intake_pick_up_active() { return intakePickupStep != 0; }
@@ -62,12 +105,42 @@ void cancel_intake_pick_up() {
 }
 
 void autonskills() {
+
+
     // run auton2() for auton skills
     // auton2();
+    // Back out of the loader while facing it, then follow the route to go to toggle
+    constexpr int routeMinSpeed = 85;
+    constexpr float pointExitInches = 2.0f;
+    constexpr float turnExitDegrees = 6.0f;
 
-    // // Approach the loader in auton2's coordinate frame before resetting odometry.
-    // chassis.moveToPose(-23, 69, 180, 10000, {.forwards = false, .maxSpeed = 50});
-    // chassis.waitUntilDone();
+    chassis.moveToPoint(0, 7.5, 2000,
+                        {.forwards = false, .minSpeed = routeMinSpeed, .earlyExitRange = pointExitInches}, false);
+    chassis.turnToHeading(-58, 2000, {.minSpeed = routeMinSpeed, .earlyExitRange = turnExitDegrees}, false);
+    chassis.moveToPoint(-22.68, 21.84, 5000, {.minSpeed = routeMinSpeed, .earlyExitRange = pointExitInches}, false);
+    chassis.swingToHeading(0, DriveSide::RIGHT, 2000,
+                           {.minSpeed = routeMinSpeed, .earlyExitRange = turnExitDegrees}, false);
+    chassis.moveToPoint(-23.25, 62.5, 3000, {.minSpeed = routeMinSpeed, .earlyExitRange = pointExitInches}, false);
+    chassis.turnToHeading(-60, 2000, {.minSpeed = routeMinSpeed, .earlyExitRange = turnExitDegrees}, false);
+    // toggle
+    toggleDriveSequence();
+
+    // Raise the lift during the push into the mid goal.
+    chassis.arcade(100, 0);
+    lift.manual(100);
+    pros::delay(650);
+    lift.stop();
+    pros::delay(1150);
+    chassis.arcade(0, 0);
+    lift.manual(-100);
+    pros::delay(270);
+    lift.stop();
+    claw.open();
+    pros::delay(300);
+
+
+    return; 
+    
     chassis.setPose(0, 0, 0);
     const int baselineWallDistance = readStableWallDistanceMm();
 
@@ -117,19 +190,7 @@ void autonskills() {
     chassis.turnToHeading(-180, 3000);
     chassis.waitUntilDone();
 
-    // Face the loader and open claw
-    chassis.turnToHeading(180, 3000);
-    chassis.waitUntilDone();
-    claw.open();
-
-    // Go forward and pick up the matchload single pin
-    chassis.moveToPose(0, 1, -180, 3000);
-    chassis.waitUntilDone();
-    claw.close();
-    pros::delay(200);
-    lift.manual(100);
-    pros::delay(150);
-    lift.stop();
+    pickUpMatchloadSinglePin();
 
     // Go backwards and turn to face the goal, also lift the lift a little more
     chassis.moveToPoint(1, 22, 3000, {.forwards = false, .maxSpeed = 80});
@@ -172,8 +233,8 @@ void autonskills() {
     // Far Goal Matchload Code
     for (int i = 0; i < 4; ++i) {
         // Move to the far goal and score
-        start_intake_pick_up();
-        const auto detectionStart = pros::millis();
+        if (i == 0) start_intake_pick_up();
+        const auto detectionStart = pros::millis();  
         while (intakePickupStep == 1 &&
                (intakePickupTracking || pros::millis() - detectionStart < 10000U)) {
             update_intake_pick_up(1000U, true);
@@ -198,7 +259,8 @@ void autonskills() {
         lift.stop();
 
         chassis.arcade(80, 0);
-        pros::delay(700);
+        // The first pin was scored before the loop, so i = 0 is the second pin.
+        pros::delay(i < 3 ? 1700 : 700);
         chassis.arcade(0, 0);
         lift.manual(-80);
         pros::delay(300);
@@ -213,18 +275,7 @@ void autonskills() {
         chassis.waitUntilDone();
 
         if (i == 3) {
-            // Face the loader and pick up the final single pin.
-            chassis.turnToHeading(180, 3000);
-            chassis.waitUntilDone();
-            claw.open();
-
-            chassis.moveToPose(0, 1, -180, 3000);
-            chassis.waitUntilDone();
-            claw.close();
-            pros::delay(200);
-            lift.manual(100);
-            pros::delay(150);
-            lift.stop();
+            pickUpMatchloadSinglePin();
             break;
         }
 
@@ -240,6 +291,12 @@ void autonskills() {
         correctXFromWall(baselineWallDistance);
 
         chassis.moveToPose(-1.5, 0, 0, 5000, {.forwards = false, .lead = 0.25, .maxSpeed = 70});
+        start_intake_pick_up();
+        // Start the detection timer even if the chassis is still settling at the loader.
+        while (chassis.isInMotion() && intakePickupStep == 1) {
+            update_intake_pick_up(1000U, true);
+            pros::delay(10);
+        }
         chassis.waitUntilDone();
 
         // Seat the robot in the loader for the next pickup.
@@ -257,6 +314,7 @@ void autonskills() {
     chassis.waitUntilDone();
     chassis.turnToHeading(-50, 2000);
     chassis.waitUntilDone();
+    return;
     chassis.moveToPoint(-21.45, 28.00, 5000);
     chassis.waitUntilDone();
     chassis.swingToHeading(0, DriveSide::RIGHT, 2000);
@@ -372,7 +430,7 @@ void match_load_ready() {
     lift.getMotorGroup().set_brake_mode_all(pros::E_MOTOR_BRAKE_HOLD);
     lift.manual(100);
     controller.rumble("..");
-    pros::delay(550);
+    pros::delay(500);
     lift.stop();
     wrist.moveDOWN();
     claw.open();
@@ -474,15 +532,26 @@ void test() {
 }
 
 bool turnToStack(StackSearchDirection direction) {
+    constexpr int stackDistanceToleranceMm = 90;
+    constexpr std::uint32_t searchTimeoutMs = 4000;
     const int turnPower = direction == StackSearchDirection::Left ? -35 : 35;
+    const auto start = pros::millis();
     bool found = false;
     chassis.setBrakeMode(pros::E_MOTOR_BRAKE_HOLD);
 
-    while (true) {
+    // Keep turning until all three claw sensors see a target at a similar distance.
+    while (pros::millis() - start < searchTimeoutMs &&
+           !controller.get_digital(pros::E_CONTROLLER_DIGITAL_X)) {
         const int center = distanceSensor.get();
-        if (center == PROS_ERR) break;
+        const int left = leftClawDistance.get();
+        const int right = rightClawDistance.get();
+        if (center == PROS_ERR || left == PROS_ERR || right == PROS_ERR) break;
 
-        if (center > 0 && center <= stackSearchMaxMm) {
+        if (center > 0 && center <= stackSearchMaxMm &&
+            left > 0 && left <= stackSearchMaxMm &&
+            right > 0 && right <= stackSearchMaxMm &&
+            std::abs(left - center) <= stackDistanceToleranceMm &&
+            std::abs(right - center) <= stackDistanceToleranceMm) {
             found = true;
             break;
         }
@@ -491,6 +560,7 @@ bool turnToStack(StackSearchDirection direction) {
         pros::delay(10);
     }
 
+    // Brake even if the search timed out or the driver cancelled it.
     leftMotors.brake();
     rightMotors.brake();
     pros::delay(100);
@@ -534,85 +604,76 @@ bool alignByClawDistance() {
     return aligned;
 }
 
-bool driveToStack(int leftBackgroundMm, int rightBackgroundMm) {
-    constexpr int sideCutoffMm = 500;
-    constexpr int sideMatchToleranceMm = 90;
-    constexpr int backgroundMarginMm = 90;
-    constexpr int maxSteeringPower = 20;
-    constexpr int minSteeringPower = 6;
-    constexpr int steeringTaperStartMm = 250;
-    constexpr int steeringDeadbandMm = 25;
-    bool reachedStack = false;
+bool driveToStack() {
+    constexpr int sideClearanceMm = 500;
+    constexpr int approachPower = 28;
+    constexpr int correctionPower = 18;
+    constexpr double headingToleranceDegrees = 2.5;
+    constexpr double headingGain = 4.0;
+    constexpr double maxTurn = 16.0;
+    constexpr std::uint32_t approachTimeoutMs = 4000;
 
-    while (!controller.get_digital(pros::E_CONTROLLER_DIGITAL_X)) {
+    // Hold the direction the IMU reports after the search turn has stopped.
+    const double targetHeading = imu.get_heading();
+    if (!std::isfinite(targetHeading)) return false;
+
+    const auto approachStart = pros::millis();
+    while (pros::millis() - approachStart < approachTimeoutMs &&
+           !controller.get_digital(pros::E_CONTROLLER_DIGITAL_X)) {
         const int center = distanceSensor.get();
         const int left = leftClawDistance.get();
         const int right = rightClawDistance.get();
         if (center == PROS_ERR || left == PROS_ERR || right == PROS_ERR) break;
 
-        const bool seesCenter = center > 0 && center <= stackSearchMaxMm;
-        const bool seesLeft = left > 0 && left < sideCutoffMm &&
-                              leftBackgroundMm != PROS_ERR &&
-                              left + backgroundMarginMm <= leftBackgroundMm &&
-                              (!seesCenter || std::abs(left - center) <= sideMatchToleranceMm);
-        const bool seesRight = right > 0 && right < sideCutoffMm &&
-                               rightBackgroundMm != PROS_ERR &&
-                               right + backgroundMarginMm <= rightBackgroundMm &&
-                               (!seesCenter || std::abs(right - center) <= sideMatchToleranceMm);
-
-        reachedStack = seesCenter && center <= stackGrabDistanceMm;
-        if (reachedStack || (!seesCenter && !seesLeft && !seesRight)) break;
-
-        int steeringDirection = 0;
-        if (seesLeft && (!seesRight || left + steeringDeadbandMm < right)) {
-            steeringDirection = -1;
-        } else if (seesRight && (!seesLeft || right + steeringDeadbandMm < left)) {
-            steeringDirection = 1;
+        // A clear side beam can report no target (9999) or a distant background object.
+        if (center > 0 && center <= stackGrabDistanceMm &&
+            left >= center + sideClearanceMm && right >= center + sideClearanceMm) {
+            chassis.arcade(0, 0, true);
+            claw.close();
+            return true;
         }
 
-        int steeringPower = 0;
-        if (steeringDirection != 0) {
-            const int targetDistance = seesCenter ? center : (steeringDirection < 0 ? left : right);
-            const int distanceAboveStop = std::clamp(targetDistance, stackGrabDistanceMm,
-                                                     steeringTaperStartMm) - stackGrabDistanceMm;
-            steeringPower = minSteeringPower + (maxSteeringPower - minSteeringPower) *
-                            distanceAboveStop / (steeringTaperStartMm - stackGrabDistanceMm);
-        }
-        chassis.arcade(seesCenter ? 28 : 18, steeringDirection * steeringPower, true);
+        const double heading = imu.get_heading();
+        if (!std::isfinite(heading)) break;
+
+        // Use the shortest heading error across 0/360 and slow down outside the band.
+        const double headingError = std::remainder(targetHeading - heading, 360.0);
+        const int throttle = std::abs(headingError) <= headingToleranceDegrees
+                                 ? approachPower : correctionPower;
+        const int turn = static_cast<int>(std::round(
+            std::clamp(headingGain * headingError, -maxTurn, maxTurn)));
+        chassis.arcade(throttle, turn, true);
         pros::delay(10);
     }
 
-    chassis.tank(0, 0, true);
-    return reachedStack;
+    // Stop on cancellation, timeout, or a sensor error.
+    chassis.arcade(0, 0, true);
+    return false;
 }
 
 void testing_ds() {
-    const int leftBackgroundMm = leftClawDistance.get();
-    const int rightBackgroundMm = rightClawDistance.get();
+    // The drive starts only after all three sensors acquire the stack.
     if (turnToStack(StackSearchDirection::Right)) {
-        driveToStack(leftBackgroundMm, rightBackgroundMm);
+        claw.open();
+        driveToStack();
     }
 }
 
 void auton2() {
     chassis.setPose(0, 0, 0);
 
-    // Move into toggle from the back
-    chassis.tank(-55, -10, true);
-    pros::delay(400);
-    chassis.tank(0, 0, true);
+    // chassis.tank(-55, -10, true);
+    // pros::delay(400);
+    // chassis.tank(0, 0, true);
+    // Toggle
     intake.spinOutward();
-    pros::delay(400);
+    pros::delay(800);
     intake.stop();
-    pros::delay(200);
-    intake.spinOutward();
-    pros::delay(400);
-    intake.stop();
-    pros::delay(200);
     
     // Go into the goal and score the first pin
     lift.getMotorGroup().set_brake_mode_all(pros::E_MOTOR_BRAKE_HOLD);
-    chassis.arcade(100, -50);
+    chassis.arcade(100, -75);
+    pros::delay(100);
     lift.unfold(wrist, 300);
     // Finish the 1000 ms drive after the 300 ms lift raise.
     pros::delay(700);
@@ -627,19 +688,21 @@ void auton2() {
     pros::delay(200);
     chassis.arcade(0, 0);
     pros::delay(300);
-
+    
     // Going into first stack
-    chassis.moveToPoint(-5,5, 1000, {.forwards = false});
+    chassis.moveToPoint(-5.5, 17, 1000, {.forwards = false});
     chassis.waitUntilDone();
     chassis.turnToHeading(20, 1000);
     chassis.waitUntilDone();
-    chassis.moveToPoint(-4.14, 7.35, 1000);
+    
+    // //forward before curving
+    chassis.moveToPoint(-5.2, 18, 1000);
     chassis.waitUntilDone();
-
     pros::delay(200);
-    chassis.arcade(85, 95);
-    pros::delay(1000);
+    chassis.arcade(85, 92);
+    pros::delay(1200);
     chassis.arcade(0, 0);
+    // return;
     //Non auto Claw Close
     claw.close();
     pros::delay(200);
@@ -647,39 +710,41 @@ void auton2() {
     pros::delay(150);
     lift.getMotorGroup().set_brake_mode_all(pros::E_MOTOR_BRAKE_HOLD);
     lift.stop();
+
     // Back up along the diagonal from pickup.
-    chassis.moveToPoint(-10.1, 3.6, 1000, {.forwards = false});
-    lift.manual(60);
+    chassis.moveToPoint(-8.35, 14.6, 1000, {.forwards = false});
+    lift.manual(100);
     chassis.waitUntilDone();
     lift.stop();
     chassis.turnToHeading(-8, 1000);
     chassis.waitUntilDone();
-
+    
     // Start lowering the lift just before the push into the goal ends.
     chassis.arcade(100, 0);
     pros::delay(150);
     lift.manual(-80);
     pros::delay(150);
     lift.stop();
+    pros::delay(150);
     claw.open();
     chassis.arcade(0, 0);
     pros::delay(100);
 
     // Back away from the goal while lowering the lift to its bottom stop.
-    chassis.moveToPoint(-10, -2, 1000, {.forwards = false});
+    chassis.moveToPoint(-8.25, 9, 1000, {.forwards = false});
     lift.lowerUntilStopped();
     chassis.waitUntilDone();
 
     // Face the next stack and let the distance sensor trigger the claw.
-    chassis.turnToPoint(-29.5, 12, 1500);
+    chassis.turnToPoint(-30.737, 26.017, 1500);
     chassis.waitUntilDone();
-    chassis.moveToPoint(-29.5, 12, 2500);
+    chassis.moveToPoint(-30.737, 26.017, 2500);
     waitForAutoClaw();
 
     // Raise the stack while turning to the goal.
     chassis.turnToHeading(72.5, 3000, {.maxSpeed = 75});
-    lift.manual(90);
-    pros::delay(400);
+    lift.manual(127);
+    pros::delay(900);
     lift.stop();
     lift.getMotorGroup().set_brake_mode_all(pros::E_MOTOR_BRAKE_HOLD);
     chassis.waitUntilDone();
@@ -687,39 +752,75 @@ void auton2() {
     chassis.arcade(100, 0);
     pros::delay(800);
     chassis.arcade(0, 0);
-    lift.getMotorGroup().set_brake_mode_all(pros::E_MOTOR_BRAKE_COAST);
     lift.manual(-40);
     pros::delay(200);
     claw.open();
     lift.stop();
-
+    
     // Back away and prepare to pick up the second stack.
-    chassis.moveToPoint(-41, 29, 10000, {.forwards = false, .maxSpeed = 60}, false);
-    // Second-stack target extended another 2 inches along the approach from (-41, 29).
-    chassis.turnToPoint(-17.108, 49.778, 1500, {
-        .maxSpeed = 60, .minSpeed = 20, .earlyExitRange = 3
-    });
+    chassis.moveToPoint(-38.5, 30, 10000, {.forwards = false}, false);
+    // Aim past the second stack so the distance sensor can trigger during the approach.
+    chassis.turnToPoint(-14.734, 55.863, 1500);
     lift.lowerUntilStopped();
     chassis.waitUntilDone();
-    chassis.moveToPoint(-17.108, 49.778, 10000, {.maxSpeed = 65, .minSpeed = 20});
+    chassis.moveToPoint(-14.734, 55.863, 10000);
     waitForAutoClaw();
-    lift.getMotorGroup().set_brake_mode_all(pros::E_MOTOR_BRAKE_HOLD);
     // Raise and score the second stack.
-    chassis.turnToHeading(160, 3000, {.maxSpeed = 75});
     lift.manual(100);
-    lift.getMotorGroup().set_brake_mode_all(pros::E_MOTOR_BRAKE_HOLD);
+    chassis.turnToHeading(180, 3000);
     chassis.waitUntilDone();
+    chassis.arcade(100, 0);
+    pros::delay(150);
     lift.stop();
-    chassis.arcade(127, 0);
-    pros::delay(625);
+    pros::delay(600);
     chassis.arcade(40, 0);
     lift.manual(-80);
     pros::delay(250);
     claw.open();
     lift.stop();
-    lift.getMotorGroup().set_brake_mode_all(pros::E_MOTOR_BRAKE_COAST);
     chassis.arcade(0, 0);
 
+    chassis.moveToPose(-21, 69.4, 180, 10000, {.forwards = false, .maxSpeed = 80});
+    lift.lowerUntilStopped();
+    chassis.waitUntilDone();
+    match_load_ready();
+    constexpr float loaderHeading = -90;
+    constexpr int loaderSideTargetMm = 130;
+    chassis.turnToHeading(loaderHeading, 3000);
+    chassis.waitUntilDone();
+
+    const std::uint32_t loaderApproachStart = pros::millis();
+    while (pros::millis() - loaderApproachStart < 1500U) {
+        const int rightMm = sideDistanceSensor.get();
+        const bool useRightSensor = isValidSideDistance(rightMm);
+        const int sideMm = useRightSensor ? rightMm : leftSideDistanceSensor.get();
+        const float heading = chassis.getPose().theta;
+        float headingOffset = 0.0f;
+        if (isValidSideDistance(sideMm)) {
+            const int gapErrorMm = sideMm - loaderSideTargetMm;
+            // Reverse steering toward a wall changes sign when the wall is on the other side.
+            const float steeringGain = useRightSensor ? -0.35f : 0.35f;
+            if (std::abs(gapErrorMm) > 5) {
+                headingOffset = std::clamp(steeringGain * gapErrorMm, -12.0f, 12.0f);
+            }
+        }
+
+        int turn = 0;
+        if (std::isfinite(heading)) {
+            const float headingError = std::remainder(loaderHeading + headingOffset - heading, 360.0f);
+            turn = static_cast<int>(std::round(std::clamp(2.0f * headingError, -25.0f, 25.0f)));
+        }
+        chassis.arcade(-80, turn);
+        pros::delay(20);
+    }
+    chassis.arcade(0, 0);
+
+    // Grip the pin at the loader and lift it clear.
+    claw.close();
+    pros::delay(200);
+    lift.manual(100);
+    pros::delay(150);
+    lift.stop();
 }
 
 // coding first auton, in progress

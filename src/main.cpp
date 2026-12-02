@@ -324,7 +324,7 @@ void initialize() {
 
     chassis.calibrate();
 
-    lift.rotationSensor.reset_position();
+    // lift.rotationSensor.reset_position();
 
     // ==========================================
     // 3. AUTON SELECTOR
@@ -340,16 +340,16 @@ void initialize() {
 
     // lift.reset();
 
-    // claw.open();
+    claw.open();
 
-    // pros::delay(3000);
+    pros::delay(1000);
 
-    // claw.close();
+    claw.close();
 
     // pros::delay(200);
 
     // lift.foldInSize(wrist);
-
+    chassis.setPose(0, 0, 0);
     // ==========================================
     // 5. START TELEMETRY TASK
     // ==========================================
@@ -490,9 +490,10 @@ void opcontrol() {
             if (controller.get_digital_new_press(pros::E_CONTROLLER_DIGITAL_DOWN)){
                 selector.showPracticeTelemetry();
                 chassis.arcade(0, 0);
-                autonskills();
-                //auton2();
-                // testing_ds();
+                // autonskills();
+                // drivetoStack();
+                // auton2();
+                testing_ds();
                 // chassis.setBrakeMode(pros::E_MOTOR_BRAKE_BRAKE);
                 //single_pin_blue();
             }

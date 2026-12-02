@@ -7,7 +7,7 @@
 
 void Lift::foldInSize(Wrist& wrist) {
     // Starting values: tune on the robot for wrist clearance and starting size.
-    constexpr int raiseMs = 600;
+    constexpr int raiseMs = 800;
     constexpr int wristMs = 1000;
     constexpr int lowerMs = 100;
 
