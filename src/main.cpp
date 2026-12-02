@@ -11,6 +11,7 @@
 #include "intake.hpp"
 #include "selector.hpp"
 #include "pros/misc.h"
+#include "pros/optical.hpp"
 #include "ui_renderer.hpp"
 #include <cstdio>
 #include <cerrno>
@@ -31,6 +32,19 @@ Intake intake(1);
 pros::Distance distanceSensor(7);
 pros::Distance objectSensor(4);
 pros::Distance sideDistanceSensor(20);
+
+namespace {
+constexpr int sideToggleOpticalPort = 8;
+constexpr int sideToggleMinProximity = 100;
+constexpr std::uint32_t sideToggleTimeoutMs = 2000;
+pros::Optical sideToggleOptical(sideToggleOpticalPort);
+
+bool sideToggleMatchesAlliance(AutonSelector::Alliance alliance, double hue) {
+    if (!(hue >= 0 && hue < 360)) return false;
+    if (alliance == AutonSelector::Alliance::Red) return hue <= 30 || hue >= 330;
+    return alliance == AutonSelector::Alliance::Blue && hue >= 180 && hue <= 260;
+}
+}
 
 constexpr std::uint32_t objectDetectionTimeMs = 1000;
 
@@ -313,8 +327,8 @@ void initialize() {
     selector.clearConfirmation();
 
     controller.rumble("..");
--
     pros::lcd::initialize();
+    sideToggleOptical.set_led_pwm(75);
 
     startLeds();
 
@@ -459,6 +473,8 @@ void opcontrol() {
     chassis.setBrakeMode(pros::E_MOTOR_BRAKE_BRAKE);
 
     bool outtakeActive = false;
+    auto sideToggleAlliance = AutonSelector::Alliance::Unknown;
+    std::uint32_t sideToggleStartedAt = 0;
 
     AutoGrabState autoGrabState = AutoGrabState::ARMED;
     std::uint32_t distanceClearStart = 0;
@@ -488,6 +504,10 @@ void opcontrol() {
         if (!drivetrainLocked && !autonexecuted) {
 
             if (controller.get_digital_new_press(pros::E_CONTROLLER_DIGITAL_DOWN)){
+                if (outtakeActive) {
+                    outtakeActive = false;
+                    intake.stop();
+                }
                 selector.showPracticeTelemetry();
                 chassis.arcade(0, 0);
                 // autonskills();
@@ -505,6 +525,11 @@ void opcontrol() {
             if (selectedId != -1 &&
                 controller.get_digital_new_press(
                     pros::E_CONTROLLER_DIGITAL_DOWN)) {
+
+                if (outtakeActive) {
+                    outtakeActive = false;
+                    intake.stop();
+                }
 
                 // Lock autonomous execution.
                 autonexecuted = true;
@@ -675,27 +700,50 @@ void opcontrol() {
 
 
         // =========================================
-        // Y = toggle continuous outtake.
+        // Y = start or cancel the alliance-color side toggle.
         // =========================================
 
-        if (controller.get_digital_new_press(pros::E_CONTROLLER_DIGITAL_Y)) {
-            cancel_intake_pick_up();
-            outtakeActive = !outtakeActive;
-            if (outtakeActive) {
-                intake.spinOutward();
-                controller.rumble(".");
-            } else {
-                intake.stop();
-            }
-        }
+        const bool sideTogglePressed =
+            controller.get_digital_new_press(pros::E_CONTROLLER_DIGITAL_Y);
 
-        // X = cancel outtake.
+        // X = stop the intake and cancel either intake sequence.
         if (controller.get_digital(
                 pros::E_CONTROLLER_DIGITAL_X)) {
 
             outtakeActive = false;
             cancel_intake_pick_up();
             intake.stop();
+        } else if (sideTogglePressed && outtakeActive) {
+            outtakeActive = false;
+            intake.stop();
+        } else if (sideTogglePressed || outtakeActive) {
+            if (sideTogglePressed) {
+                sideToggleAlliance = selector.getConfirmedAlliance();
+                sideToggleStartedAt = pros::millis();
+            }
+
+            if (sideToggleAlliance == AutonSelector::Alliance::Unknown) {
+                controller.rumble("--");
+            } else {
+                const int proximity = sideToggleOptical.get_proximity();
+                const double hue = sideToggleOptical.get_hue();
+                const bool targetReached = proximity >= sideToggleMinProximity &&
+                    proximity <= 255 && sideToggleMatchesAlliance(sideToggleAlliance, hue);
+                const bool sensorError = proximity < 0 || proximity > 255 ||
+                    !(hue >= 0 && hue < 360);
+                const bool timedOut =
+                    pros::millis() - sideToggleStartedAt >= sideToggleTimeoutMs;
+
+                if (targetReached || sensorError || timedOut) {
+                    if (outtakeActive) intake.stop();
+                    outtakeActive = false;
+                    controller.rumble(targetReached ? "." : "--");
+                } else if (sideTogglePressed) {
+                    cancel_intake_pick_up();
+                    outtakeActive = true;
+                    intake.spinOutward();
+                }
+            }
         }
 
 

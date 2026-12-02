@@ -12,6 +12,7 @@ class AutonSelector {
 public:
     enum class AutonMode { Competition, Skills };
     enum class AutonSide { Loader, NonLoader };
+    enum class Alliance { Unknown, Red, Blue };
     using Orientation = ui::Orientation;
 
     struct AutonDefinition {
@@ -19,6 +20,7 @@ public:
         const char* name;
         AutonMode mode;
         AutonSide side;
+        Alliance alliance = Alliance::Unknown;
     };
 
     struct Button {
@@ -40,6 +42,7 @@ public:
 
     int getSelectedAuton() const;
     int getConfirmedAuton() const;
+    Alliance getConfirmedAlliance() const;
     int getScreen() const;
     AutonMode getSelectedMode() const;
     AutonSide getSelectedSide() const;

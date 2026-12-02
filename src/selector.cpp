@@ -27,10 +27,10 @@ void centeredText(int centerX, int y, const char* text,
 }
 
 const std::vector<AutonSelector::AutonDefinition> AutonSelector::AUTONS = {
-    {AUTON1, "AUTON1", AutonMode::Competition, AutonSide::Loader},
-    {AUTON_2, "AUTON_2", AutonMode::Competition, AutonSide::NonLoader},
-    {AUTON_RED_1, "RED 1", AutonMode::Competition, AutonSide::Loader},
-    {AUTON_RED_2, "RED 2", AutonMode::Competition, AutonSide::NonLoader},
+    {AUTON1, "BLUE 1", AutonMode::Competition, AutonSide::Loader, Alliance::Blue},
+    {AUTON_2, "BLUE 2", AutonMode::Competition, AutonSide::NonLoader, Alliance::Blue},
+    {AUTON_RED_1, "RED 1", AutonMode::Competition, AutonSide::Loader, Alliance::Red},
+    {AUTON_RED_2, "RED 2", AutonMode::Competition, AutonSide::NonLoader, Alliance::Red},
     {AUTON_SKILLS, "SKILLS", AutonMode::Skills, AutonSide::Loader},
     {CHOTTU, "CHOTTU", AutonMode::Competition, AutonSide::NonLoader},
     {FILLER, "FILLER", AutonMode::Competition, AutonSide::NonLoader},
@@ -529,4 +529,12 @@ bool AutonSelector::isTelemetryVisible() const {
 int AutonSelector::getScreen() const { return screen_number; }
 AutonSelector::AutonMode AutonSelector::getSelectedMode() const { return selected_mode; }
 AutonSelector::AutonSide AutonSelector::getSelectedSide() const { return selected_side; }
+AutonSelector::Alliance AutonSelector::getConfirmedAlliance() const {
+    const int confirmedId = getConfirmedAuton();
+    for (const auto& auton : AUTONS) {
+        if (auton.id == confirmedId) return auton.alliance;
+    }
+    return Alliance::Unknown;
+}
+
 void AutonSelector::clearConfirmation() { auton_confirmed.store(false, std::memory_order_release);}
