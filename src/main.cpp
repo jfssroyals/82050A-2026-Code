@@ -34,16 +34,53 @@ pros::Distance objectSensor(4);
 pros::Distance sideDistanceSensor(20);
 
 namespace {
+// Set to Alliance::Red or Alliance::Blue for automatic color rejection.
+constexpr auto sideToggleAlliance = AutonSelector::Alliance::Blue;
 constexpr int sideToggleOpticalPort = 8;
-constexpr int sideToggleMinProximity = 100;
-constexpr std::uint32_t sideToggleTimeoutMs = 2000;
+constexpr int sideToggleOuttakeSpeed = 127;
+constexpr int sideToggleReverseSpeed = 40;
+constexpr std::uint32_t sideToggleReverseMs = 15;
+constexpr double sideToggleOpticalIntegrationMs = 20;
 pros::Optical sideToggleOptical(sideToggleOpticalPort);
 
-bool sideToggleMatchesAlliance(AutonSelector::Alliance alliance, double hue) {
-    if (!(hue >= 0 && hue < 360)) return false;
-    if (alliance == AutonSelector::Alliance::Red) return hue <= 30 || hue >= 330;
-    return alliance == AutonSelector::Alliance::Blue && hue >= 180 && hue <= 260;
+enum class OpticalColor { Unknown, Red, Yellow, Blue };
+
+OpticalColor classifyOpticalHue(double hue) {
+    if (!(hue >= 0 && hue < 360)) return OpticalColor::Unknown;
+    if (hue <= 30 || hue >= 330) return OpticalColor::Red;
+    if (hue >= 40 && hue <= 80) return OpticalColor::Yellow;
+    if (hue >= 180 && hue <= 260) return OpticalColor::Blue;
+    return OpticalColor::Unknown;
 }
+
+const char* opticalColorName(OpticalColor color) {
+    switch (color) {
+        case OpticalColor::Red: return "RED";
+        case OpticalColor::Yellow: return "YELLOW";
+        case OpticalColor::Blue: return "BLUE";
+        default: return "UNKNOWN";
+    }
+}
+
+constexpr OpticalColor sideToggleTargetColor =
+    sideToggleAlliance == AutonSelector::Alliance::Blue ? OpticalColor::Blue : OpticalColor::Red;
+}
+
+void rotateSideToggleToAlliance() {
+    constexpr std::uint32_t timeoutMs = 800;
+    if (classifyOpticalHue(sideToggleOptical.get_hue()) == sideToggleTargetColor) return;
+
+    intake.spinOutward(sideToggleOuttakeSpeed);
+    const std::uint32_t startedAt = pros::millis();
+    while (pros::millis() - startedAt < timeoutMs) {
+        pros::delay(5);
+        if (classifyOpticalHue(sideToggleOptical.get_hue()) == sideToggleTargetColor) {
+            intake.spinInward(sideToggleReverseSpeed);
+            pros::delay(sideToggleReverseMs);
+            break;
+        }
+    }
+    intake.stop();
 }
 
 constexpr std::uint32_t objectDetectionTimeMs = 1000;
@@ -225,6 +262,17 @@ void telemetryTask() {
             char line6[40];
             char line7[40];
             char sideDistanceLine[32];
+            char opticalLine[40];
+            const double opticalHue = sideToggleOptical.get_hue();
+            const int opticalProximity = sideToggleOptical.get_proximity();
+            if (opticalProximity < 0 || opticalProximity > 255 ||
+                !(opticalHue >= 0 && opticalHue < 360)) {
+                std::snprintf(opticalLine, sizeof(opticalLine), "OPTICAL: SENSOR ERROR");
+            } else {
+                std::snprintf(opticalLine, sizeof(opticalLine), "OPT: %s H:%.0f P:%d",
+                              opticalColorName(classifyOpticalHue(opticalHue)),
+                              opticalHue, opticalProximity);
+            }
 
             std::snprintf(
                 line1, sizeof(line1),
@@ -301,9 +349,9 @@ void telemetryTask() {
             );
 
             const char* const rows[] = {
-                line1, line2, sideDistanceLine, line3, line4, line5, line6, line7
+                opticalLine, line1, line2, sideDistanceLine, line3, line4, line5, line6, line7
             };
-            const int rowHeight = (ui::height() - 65) / 8;
+            const int rowHeight = (ui::height() - 65) / (sizeof(rows) / sizeof(rows[0]));
             int rowY = 65;
             for (const char* row : rows) {
                 ui::drawText(10, rowY, row);
@@ -329,6 +377,7 @@ void initialize() {
     controller.rumble("..");
     pros::lcd::initialize();
     sideToggleOptical.set_led_pwm(75);
+    sideToggleOptical.set_integration_time(sideToggleOpticalIntegrationMs);
 
     startLeds();
 
@@ -354,11 +403,11 @@ void initialize() {
 
     // lift.reset();
 
-    claw.open();
+    // claw.open();
 
-    pros::delay(1000);
+    // pros::delay(1000);
 
-    claw.close();
+    // claw.close();
 
     // pros::delay(200);
 
@@ -472,9 +521,9 @@ void opcontrol() {
     bool drivetrainLocked = false;
     chassis.setBrakeMode(pros::E_MOTOR_BRAKE_BRAKE);
 
-    bool outtakeActive = false;
-    auto sideToggleAlliance = AutonSelector::Alliance::Unknown;
-    std::uint32_t sideToggleStartedAt = 0;
+    enum class SideToggleState { Idle, Rotating, Reversing };
+    auto sideToggleState = SideToggleState::Idle;
+    std::uint32_t sideToggleReverseStartedAt = 0;
 
     AutoGrabState autoGrabState = AutoGrabState::ARMED;
     std::uint32_t distanceClearStart = 0;
@@ -504,8 +553,8 @@ void opcontrol() {
         if (!drivetrainLocked && !autonexecuted) {
 
             if (controller.get_digital_new_press(pros::E_CONTROLLER_DIGITAL_DOWN)){
-                if (outtakeActive) {
-                    outtakeActive = false;
+                if (sideToggleState != SideToggleState::Idle) {
+                    sideToggleState = SideToggleState::Idle;
                     intake.stop();
                 }
                 selector.showPracticeTelemetry();
@@ -513,9 +562,12 @@ void opcontrol() {
                 // autonskills();
                 // drivetoStack();
                 // auton2();
-                testing_ds();
+                // testing_ds();
                 // chassis.setBrakeMode(pros::E_MOTOR_BRAKE_BRAKE);
                 //single_pin_blue();
+                // chassis.arcade(90, 95);
+                // pros::delay(1200);
+                // chassis.arcade(0, 0);
             }
 
             // Read the confirmed autonomous ID.
@@ -526,8 +578,8 @@ void opcontrol() {
                 controller.get_digital_new_press(
                     pros::E_CONTROLLER_DIGITAL_DOWN)) {
 
-                if (outtakeActive) {
-                    outtakeActive = false;
+                if (sideToggleState != SideToggleState::Idle) {
+                    sideToggleState = SideToggleState::Idle;
                     intake.stop();
                 }
 
@@ -606,7 +658,7 @@ void opcontrol() {
                 pros::E_CONTROLLER_DIGITAL_B)) {
             claw.open();
             wrist.moveDOWN();
-            outtakeActive = false;
+            sideToggleState = SideToggleState::Idle;
             start_intake_pick_up();
 
         }
@@ -700,49 +752,37 @@ void opcontrol() {
 
 
         // =========================================
-        // Y = start or cancel the alliance-color side toggle.
+        // Move the physical side toggle until the alliance color is detected.
         // =========================================
-
-        const bool sideTogglePressed =
-            controller.get_digital_new_press(pros::E_CONTROLLER_DIGITAL_Y);
 
         // X = stop the intake and cancel either intake sequence.
         if (controller.get_digital(
                 pros::E_CONTROLLER_DIGITAL_X)) {
 
-            outtakeActive = false;
+            sideToggleState = SideToggleState::Idle;
             cancel_intake_pick_up();
             intake.stop();
-        } else if (sideTogglePressed && outtakeActive) {
-            outtakeActive = false;
-            intake.stop();
-        } else if (sideTogglePressed || outtakeActive) {
-            if (sideTogglePressed) {
-                sideToggleAlliance = selector.getConfirmedAlliance();
-                sideToggleStartedAt = pros::millis();
+        } else if (sideToggleState == SideToggleState::Reversing) {
+            if (pros::millis() - sideToggleReverseStartedAt >= sideToggleReverseMs) {
+                intake.stop();
+                sideToggleState = SideToggleState::Idle;
             }
+        } else {
+            const OpticalColor color = classifyOpticalHue(sideToggleOptical.get_hue());
+            const bool shouldRotate =
+                color != OpticalColor::Unknown && color != sideToggleTargetColor;
 
-            if (sideToggleAlliance == AutonSelector::Alliance::Unknown) {
-                controller.rumble("--");
-            } else {
-                const int proximity = sideToggleOptical.get_proximity();
-                const double hue = sideToggleOptical.get_hue();
-                const bool targetReached = proximity >= sideToggleMinProximity &&
-                    proximity <= 255 && sideToggleMatchesAlliance(sideToggleAlliance, hue);
-                const bool sensorError = proximity < 0 || proximity > 255 ||
-                    !(hue >= 0 && hue < 360);
-                const bool timedOut =
-                    pros::millis() - sideToggleStartedAt >= sideToggleTimeoutMs;
-
-                if (targetReached || sensorError || timedOut) {
-                    if (outtakeActive) intake.stop();
-                    outtakeActive = false;
-                    controller.rumble(targetReached ? "." : "--");
-                } else if (sideTogglePressed) {
-                    cancel_intake_pick_up();
-                    outtakeActive = true;
-                    intake.spinOutward();
-                }
+            if (sideToggleState == SideToggleState::Rotating && color == sideToggleTargetColor) {
+                intake.spinInward(sideToggleReverseSpeed);
+                sideToggleReverseStartedAt = pros::millis();
+                sideToggleState = SideToggleState::Reversing;
+            } else if (sideToggleState == SideToggleState::Rotating && !shouldRotate) {
+                intake.stop();
+                sideToggleState = SideToggleState::Idle;
+            } else if (sideToggleState == SideToggleState::Idle && shouldRotate) {
+                cancel_intake_pick_up();
+                intake.spinOutward(sideToggleOuttakeSpeed);
+                sideToggleState = SideToggleState::Rotating;
             }
         }
 

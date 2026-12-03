@@ -19,8 +19,8 @@ void Intake::spinInward(int speed) {
     // }
 }
 
-void Intake::spinOutward() {
-    motor.move(-127);
+void Intake::spinOutward(int speed) {
+    motor.move(-std::clamp(speed, 0, 127));
 }
 
 void Intake::stop() {

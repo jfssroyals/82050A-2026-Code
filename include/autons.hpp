@@ -21,8 +21,11 @@ extern pros::Distance sideDistanceSensor;
 void left3pin();
 void auton1();
 void auton2();
+void rotateSideToggleToAlliance();
 enum class StackSearchDirection { Left, Right };
 bool turnToStack(StackSearchDirection direction);
+// Heading and tolerance are in LemLib field degrees.
+bool turnToStack(StackSearchDirection direction, double heading, double headingTolerance);
 bool driveToStack();
 bool alignByClawDistance();
 void testing_ds();

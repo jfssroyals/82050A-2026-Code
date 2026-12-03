@@ -21,7 +21,7 @@ public:
     bool isSpinningInward = true;
 
     void spinInward(int speed = 127);
-    void spinOutward();
+    void spinOutward(int speed = 127);
     void stop();
     
     void update();
