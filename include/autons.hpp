@@ -20,7 +20,7 @@ extern pros::Distance sideDistanceSensor;
 // auton routines
 void left3pin();
 void auton1();
-void auton2();
+void threeStack();
 void rotateSideToggleToAlliance();
 enum class StackSearchDirection { Left, Right };
 bool turnToStack(StackSearchDirection direction);

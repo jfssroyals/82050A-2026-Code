@@ -44,7 +44,7 @@ public:
     void manual(double speed);
     // Lowers until both motor encoders stop changing, then stops without bouncing up.
     // Blocking; returns true on stall detection, false on timeout/sensor error.
-    bool lowerUntilStopped(int timeoutMs = 2000);
+    bool lowerUntilStopped(int timeoutMs = 2000, int loweringPower = 80);
 
     // Sensor
     double getAngle();

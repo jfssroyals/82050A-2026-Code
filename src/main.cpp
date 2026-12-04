@@ -67,13 +67,14 @@ constexpr OpticalColor sideToggleTargetColor =
 }
 
 void rotateSideToggleToAlliance() {
-    constexpr std::uint32_t timeoutMs = 800;
+    constexpr std::uint32_t timeoutMs = 400;
+    constexpr std::uint32_t pollIntervalMs = 2;
     if (classifyOpticalHue(sideToggleOptical.get_hue()) == sideToggleTargetColor) return;
 
     intake.spinOutward(sideToggleOuttakeSpeed);
     const std::uint32_t startedAt = pros::millis();
     while (pros::millis() - startedAt < timeoutMs) {
-        pros::delay(5);
+        pros::delay(pollIntervalMs);
         if (classifyOpticalHue(sideToggleOptical.get_hue()) == sideToggleTargetColor) {
             intake.spinInward(sideToggleReverseSpeed);
             pros::delay(sideToggleReverseMs);
@@ -456,7 +457,7 @@ void autonomous() {
     pros::lcd::print(5, "Starting auton ID: %d", selectedId);
 
     if (controller.get_digital_new_press(pros::E_CONTROLLER_DIGITAL_DOWN)){
-        //auton2();
+        //threeStack();
         //single_pin_blue();
         autonskills();
         return;
@@ -470,7 +471,7 @@ void autonomous() {
             break;
 
         case 1:
-            auton2();
+            threeStack();
             break;
 
         case 2:
@@ -562,7 +563,7 @@ void opcontrol() {
                 chassis.arcade(0, 0);
                 // autonskills();
                 // drivetoStack();
-                auton2();
+                threeStack();
                 // testing_ds();
                 // chassis.setBrakeMode(pros::E_MOTOR_BRAKE_BRAKE);
                 //single_pin_blue();
@@ -599,7 +600,7 @@ void opcontrol() {
                         break;
 
                     case 1:
-                        auton2();
+                        threeStack();
                         break;
 
                     case 2:

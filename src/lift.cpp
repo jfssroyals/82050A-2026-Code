@@ -115,7 +115,7 @@ void Lift::manual(double speed) {
 }
 
 
-bool Lift::lowerUntilStopped(int timeoutMs) {
+bool Lift::lowerUntilStopped(int timeoutMs, int loweringPower) {
     if (timeoutMs <= 0) {
         stop();
         return false;
@@ -133,7 +133,7 @@ bool Lift::lowerUntilStopped(int timeoutMs) {
         return false;
     }
 
-    manual(-80);
+    manual(-std::clamp(loweringPower, 0, 127));
     const auto start = pros::millis();
     auto stationarySince = start;
     bool stalled = false;
