@@ -403,15 +403,15 @@ void initialize() {
 
     // lift.reset();
 
-    // claw.open();
+    claw.open();
 
-    // pros::delay(1000);
+    pros::delay(1000);
 
-    // claw.close();
+    claw.close();
 
-    // pros::delay(200);
+    pros::delay(200);
 
-    // lift.foldInSize(wrist);
+    lift.foldInSize(wrist);
     chassis.setPose(0, 0, 0);
     // ==========================================
     // 5. START TELEMETRY TASK
@@ -522,6 +522,7 @@ void opcontrol() {
     chassis.setBrakeMode(pros::E_MOTOR_BRAKE_BRAKE);
 
     enum class SideToggleState { Idle, Rotating, Reversing };
+    bool automaticSideToggleEnabled = false;
     auto sideToggleState = SideToggleState::Idle;
     std::uint32_t sideToggleReverseStartedAt = 0;
 
@@ -561,7 +562,7 @@ void opcontrol() {
                 chassis.arcade(0, 0);
                 // autonskills();
                 // drivetoStack();
-                // auton2();
+                auton2();
                 // testing_ds();
                 // chassis.setBrakeMode(pros::E_MOTOR_BRAKE_BRAKE);
                 //single_pin_blue();
@@ -752,8 +753,12 @@ void opcontrol() {
 
 
         // =========================================
-        // Move the physical side toggle until the alliance color is detected.
+        // Right arrow enables or disables automatic side-toggle rotation.
         // =========================================
+
+        if (controller.get_digital_new_press(pros::E_CONTROLLER_DIGITAL_RIGHT)) {
+            automaticSideToggleEnabled = !automaticSideToggleEnabled;
+        }
 
         // X = stop the intake and cancel either intake sequence.
         if (controller.get_digital(
@@ -762,6 +767,11 @@ void opcontrol() {
             sideToggleState = SideToggleState::Idle;
             cancel_intake_pick_up();
             intake.stop();
+        } else if (!automaticSideToggleEnabled) {
+            if (sideToggleState != SideToggleState::Idle) {
+                intake.stop();
+                sideToggleState = SideToggleState::Idle;
+            }
         } else if (sideToggleState == SideToggleState::Reversing) {
             if (pros::millis() - sideToggleReverseStartedAt >= sideToggleReverseMs) {
                 intake.stop();
