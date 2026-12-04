@@ -7,7 +7,7 @@
 #include <atomic>
 
 namespace {
-constexpr int AUTON1 = 0;
+constexpr int TWO_STACK_AWP = 0;
 constexpr int AUTON_2 = 1;
 constexpr int AUTON_RED_1 = 2;
 constexpr int AUTON_RED_2 = 3;
@@ -27,7 +27,7 @@ void centeredText(int centerX, int y, const char* text,
 }
 
 const std::vector<AutonSelector::AutonDefinition> AutonSelector::AUTONS = {
-    {AUTON1, "BLUE 1", AutonMode::Competition, AutonSide::Loader, Alliance::Blue},
+    {TWO_STACK_AWP, "2 stackAWP", AutonMode::Competition, AutonSide::Loader, Alliance::Blue},
     {AUTON_2, "BLUE 2", AutonMode::Competition, AutonSide::NonLoader, Alliance::Blue},
     {AUTON_RED_1, "RED 1", AutonMode::Competition, AutonSide::Loader, Alliance::Red},
     {AUTON_RED_2, "RED 2", AutonMode::Competition, AutonSide::NonLoader, Alliance::Red},

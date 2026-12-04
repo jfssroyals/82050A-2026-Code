@@ -467,7 +467,7 @@ void autonomous() {
     switch (selectedId) {
 
         case 0:
-            auton1();
+            twoStackAWP();
             break;
 
         case 1:
@@ -596,7 +596,7 @@ void opcontrol() {
                 switch (selectedId) {
 
                     case 0:
-                        auton1();
+                        twoStackAWP();
                         break;
 
                     case 1:

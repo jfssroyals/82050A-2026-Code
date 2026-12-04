@@ -19,7 +19,8 @@ extern pros::Distance sideDistanceSensor;
 
 // auton routines
 void left3pin();
-void auton1();
+void twoStackAWP();
+void twoStack();
 void threeStack();
 void rotateSideToggleToAlliance();
 enum class StackSearchDirection { Left, Right };

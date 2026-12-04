@@ -979,136 +979,182 @@ void threeStack() {
 }
 
 // coding first auton, in progress
-void auton1() {
-    // set position to 0,0
-    chassis.setPose(0, 0, 51);
+void twoStackAWP() {
+    chassis.setPose(0, 0, 0);
 
-    // Score single pin
-
-    // Unfold while the chassis drives to the goal.
-
-    // Move to goal
-    chassis.arcade(100, 0);
-    // Raise for clearance, then turn the wrist up while driving.
+    // chassis.tank(-55, -10, true);
+    // pros::delay(400);
+    // chassis.tank(0, 0, true);
+    // Toggle
+    rotateSideToggleToAlliance();
+    
+    // Go into the goal and score the first pin
     lift.getMotorGroup().set_brake_mode_all(pros::E_MOTOR_BRAKE_HOLD);
-    lift.unfold(wrist);
-    pros::delay(200);
-    // Stop lift and chassis
+    chassis.arcade(127, -114); //100, -80
+    pros::delay(100);
+    lift.unfold(wrist, 300);
+    // Finish the 1000 ms drive after the 300 ms lift raise.
+    pros::delay(600); //800
+    chassis.arcade(0, 0);
     lift.stop();
-    chassis.arcade(40, 0);
+    chassis.arcade(127, 0);//127,0
     lift.getMotorGroup().set_brake_mode_all(pros::E_MOTOR_BRAKE_COAST);
-    // Move lift down once at goal
-    lift.manual(-100);
-    pros::delay(300);
-    lift.manual(0);
-    pros::delay(200);
-    // Open claw to score
+    lift.manual(-40);//-40
+    pros::delay(500);
+    lift.stop();
+    pros::delay(100);
     claw.open();
     pros::delay(200);
+    chassis.arcade(0, 0);
+    pros::delay(300);
     
-    // Two extra inches behind the original (5.5, 3) target along the 51-degree heading.
-    chassis.moveToPoint(3.946, 1.741, 10000, {.forwards = false, .maxSpeed = 50}, false);
-    
-    // First-stack target shifted 0.125 inch left relative to the approach.
-    chassis.turnToPoint(-2.261, 7.791, 1500, {.maxSpeed = 50});
-    chassis.waitUntilDone();
+    // Going into first stack
+    chassis.moveToPoint(-6.6, 17.0, 1000, {.forwards = false, .minSpeed = 30, .earlyExitRange = 0.5}, false);
+    chassis.turnToHeading(20, 1000, {.minSpeed = 25, .earlyExitRange = 3}, false);
 
-
-    // Drive to the same target while checking the distance sensor.
-    chassis.moveToPoint(-2.261, 7.791, 10000, {
-        .maxSpeed = 75
-    });
-    waitForAutoClaw();
-    
-    
-    // Close only once per move; continue to the next auton step when motion ends.
-    
-    pros::delay(200);
-    
-    // turn to the goal
-    chassis.turnToHeading(85, 3000, {.maxSpeed = 75});
-    lift.manual(90);
-    pros::delay(600);
-    lift.stop();
-    lift.getMotorGroup().set_brake_mode_all(pros::E_MOTOR_BRAKE_HOLD);
-    chassis.waitUntilDone();
-    lift.stop();
-    // go into the goal
-    chassis.arcade(100, 0);
+    // Forward before curving.
+    chassis.moveToPoint(-6, 19, 1000, {.minSpeed = 30, .earlyExitRange = 0.5}, false);
+    // return;
+    chassis.arcade(95, 102);
     pros::delay(800);
     chassis.arcade(0, 0);
-    lift.getMotorGroup().set_brake_mode_all(pros::E_MOTOR_BRAKE_COAST);
-    lift.manual(-100);
-    pros::delay(200);
-    claw.open();
-    lift.stop();
     // return;
-    // move backwards
-    chassis.moveToPoint(-1, 7, 10000, {.forwards = false, .maxSpeed = 75}, false);
-    
-    // Face the stack from the current pose before driving directly toward it.
-    chassis.turnToPoint(13.6, 28.7, 3000, {.maxSpeed = 75}, false);
-    // Approach the stack at 40 degrees; a smaller lead reduces the approach curve.
-    chassis.moveToPose(13.6, 28.7, 34, 10000, {.lead = 0.25, .maxSpeed = 75});
-    waitForAutoClaw();
-
-    // Turn to face the goal
-    chassis.turnToHeading(173.82, 3000, {.maxSpeed = 75});
-    lift.manual(80);
-    pros::delay(800);
-    lift.stop();
-    lift.getMotorGroup().set_brake_mode_all(pros::E_MOTOR_BRAKE_HOLD);
-    chassis.waitUntilDone();
-    // Move to goal
-    chassis.arcade(100, 0);
-    pros::delay(800);
-    chassis.arcade(30, 0);
-    // drop the pin and cup
-    lift.manual(-100);
-    pros::delay(200);
-    claw.open();
-    lift.stop();
-    lift.getMotorGroup().set_brake_mode_all(pros::E_MOTOR_BRAKE_COAST);
-
-    // Small forward nudge before the chained toggle approach.
-    chassis.arcade(-70, 0);
+    //Non auto Claw Close
+    claw.close();
     pros::delay(100);
+    lift.manual(127);
+    pros::delay(150);
+    lift.getMotorGroup().set_brake_mode_all(pros::E_MOTOR_BRAKE_HOLD);
+    lift.stop();
+    // Back up along the diagonal from pickup.
+    chassis.moveToPoint(-8.35, 14.6, 1000,
+                        {.forwards = false, .minSpeed = 60, .earlyExitRange = 0.75});
+    lift.manual(90);
+    chassis.waitUntilDone();
 
-    // Lock the left side and hand off without waiting to settle.
-    chassis.swingToHeading(290, lemlib::DriveSide::LEFT, 3000, {
-        .direction = lemlib::AngularDirection::CW_CLOCKWISE,
-        .maxSpeed = 127, .minSpeed = 70, .earlyExitRange = 8
-    }, false);
-    chassis.arcade(-127, 0);
+    lift.stop();
+    chassis.turnToHeading(-2, 1000, {.minSpeed = 45, .earlyExitRange = 3}, false);
+    
+    // lower lift once at base
+    chassis.arcade(127, 0);
+    pros::delay(600);
+    chassis.arcade(0, 0);
+    pros::delay(50);
+    lift.manual(-80);
     pros::delay(300);
-    chassis.swingToHeading(320, lemlib::DriveSide::LEFT, 3000, {
-        .direction = lemlib::AngularDirection::CW_CLOCKWISE,
-        .maxSpeed = 127, .minSpeed = 127, .earlyExitRange = 8
-    }, false);
-    toggleDriveSequence();
-
-    return;
-    // Assume scoring is 5 inches forward from (13.6, 28.7) at 173.82 degrees.
-    // Back up 10 inches from that estimated scoring position.
-    // lift.manual(-100);
-    // chassis.moveToPoint(13.062, 33.671, 10000, {
-    //     .forwards = false, .maxSpeed = 127, .minSpeed = 60, .earlyExitRange = 2
-    // });
-    // pros::delay(250);
-    // lift.stop();
-    
-    // // Chain the turn into the forward move without waiting to settle.
-    // chassis.turnToHeading(110, 3000, {
-    //     .maxSpeed = 127, .minSpeed = 60, .earlyExitRange = 8
-    // });
-    
-    
-    // // Finish and settle at the point before starting the final turn.
-    // chassis.moveToPoint(41, 23, 10000, {.maxSpeed = 127}, false);
-    // chassis.turnToHeading(0, 3000, {.maxSpeed = 127}, false);
-    // // Drive 35 inches forward at 150 degrees.
-    // chassis.moveToPoint(30.562, 3.360, 10000, {.maxSpeed = 127}, false);
-
+    lift.manual(0);
+    claw.open();
+    pros::delay(200);
     // return;
+    // Back away from the goal while lowering the lift to its bottom stop.
+
+    chassis.moveToPose(-10, 6, 0, 2000, {.forwards = false, .minSpeed = 75, .earlyExitRange = 1});
+    
+    // Queue the turn so lowering the lift cannot delay its start.
+    chassis.turnToHeading(-38, 1500, {.minSpeed = 40, .earlyExitRange = 3});
+    lift.lowerUntilStopped();
+    chassis.waitUntilDone();
+    if (!pickUpStackAfterTurn({.minSpeed = 80, .earlyExitRange = 0.5})) return;
+
+
+    // code to score this standing stack onto neutral
+    // turn to heading 135 to face neutral goal
+    chassis.turnToHeading(135, 3000, {.minSpeed = 100});
+    chassis.waitUntilDone();
+    
+    // go forward into neutral goal while raising lift to score
+    lift.manual(80);
+    chassis.arcade(127, 0);
+    pros::delay(1000);
+    chassis.arcade(0, 0);
+    lift.stop();
+    
+    // score
+    lift.manual(-90);
+    pros::delay(350);
+    lift.manual(0);
+    claw.open();
+    pros::delay(200);
+}
+
+void twoStack() {
+    chassis.setPose(0, 0, 0);
+
+    // chassis.tank(-55, -10, true);
+    // pros::delay(400);
+    // chassis.tank(0, 0, true);
+    // Toggle
+    rotateSideToggleToAlliance();
+    
+    // Go into the goal and score the first pin
+    lift.getMotorGroup().set_brake_mode_all(pros::E_MOTOR_BRAKE_HOLD);
+    chassis.arcade(127, -114); //100, -80
+    pros::delay(100);
+    lift.unfold(wrist, 300);
+    // Finish the 1000 ms drive after the 300 ms lift raise.
+    pros::delay(600); //800
+    chassis.arcade(0, 0);
+    lift.stop();
+    chassis.arcade(127, 0);//127,0
+    lift.getMotorGroup().set_brake_mode_all(pros::E_MOTOR_BRAKE_COAST);
+    lift.manual(-40);//-40
+    pros::delay(500);
+    lift.stop();
+    pros::delay(100);
+    claw.open();
+    pros::delay(200);
+    chassis.arcade(0, 0);
+    pros::delay(300);
+    
+    // No side stack going straight to move to point 
+    chassis.moveToPose(-7, 6, 0, 2000, {.forwards = false, .minSpeed = 75, .earlyExitRange = 1});
+    
+    // Queue the turn so lowering the lift cannot delay its start.
+    chassis.turnToHeading(-38, 1500, {.minSpeed = 40, .earlyExitRange = 3});
+    lift.lowerUntilStopped();
+    chassis.waitUntilDone();
+    if (!pickUpStackAfterTurn({.minSpeed = 80, .earlyExitRange = 0.5})) return;
+    
+    // Raise the stack while turning to the goal.
+    lift.manual(80);
+    chassis.turnToHeading(40, 3000, {.minSpeed = 100});
+    chassis.waitUntilDone();
+    // go into the goal and score
+    chassis.arcade(100, 0);
+    pros::delay(700);
+    lift.stop();
+    chassis.arcade(0, 0);
+    lift.manual(-90);
+    pros::delay(350);
+    lift.manual(0);
+    claw.open();
+    pros::delay(200);
+    
+    // Back away and prepare to pick up the second stack.
+    chassis.moveToPoint(-25.5, 27.6, 10000,
+                        {.forwards = false, .minSpeed = 75, .earlyExitRange = 1});
+    lift.lowerUntilStopped(2000, 127);
+    
+    // Roughly face the second stack, then search with the middle distance sensor.
+    chassis.turnToHeading(37, 1500, {.minSpeed = 100, .earlyExitRange = 3});
+    chassis.waitUntilDone();
+    
+    if (!pickUpStackAfterTurn({.minSpeed = 100, .earlyExitRange = 0.5})) return;
+
+    
+    // Raise and score the second stack.
+    // Raise and score the second stack.
+    lift.manual(127);
+    chassis.turnToHeading(155, 3000, {.minSpeed = 80, .earlyExitRange = 5}, false);
+    chassis.arcade(127, 0);
+    pros::delay(300);
+    lift.stop();
+    pros::delay(550);
+    chassis.arcade(50, 0);
+    lift.manual(-80);
+    pros::delay(300);
+    lift.manual(0);
+    claw.open();
+    pros::delay(500);
 }
 
