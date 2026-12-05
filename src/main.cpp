@@ -552,81 +552,16 @@ void opcontrol() {
         // OPTIONAL AUTONOMOUS TESTING
         // =========================================
 
-        if (!drivetrainLocked && !autonexecuted) {
-
-            if (controller.get_digital_new_press(pros::E_CONTROLLER_DIGITAL_DOWN)){
-                if (sideToggleState != SideToggleState::Idle) {
-                    sideToggleState = SideToggleState::Idle;
-                    intake.stop();
-                }
-                selector.showPracticeTelemetry();
-                chassis.arcade(0, 0);
-                // autonskills();
-                // drivetoStack();
-                threeStack();
-                // testing_ds();
-                // chassis.setBrakeMode(pros::E_MOTOR_BRAKE_BRAKE);
-                //single_pin_blue();
-                // chassis.arcade(90, 95);
-                // pros::delay(1200);
-                // chassis.arcade(0, 0);
+        if (!drivetrainLocked && !autonexecuted &&
+            controller.get_digital_new_press(pros::E_CONTROLLER_DIGITAL_DOWN)) {
+            if (sideToggleState != SideToggleState::Idle) {
+                sideToggleState = SideToggleState::Idle;
+                intake.stop();
             }
-
-            // Read the confirmed autonomous ID.
-            const int selectedId = selector.getConfirmedAuton();
-
-            // Require BOTH a confirmed selection and a new B press.
-            if (selectedId != -1 &&
-                controller.get_digital_new_press(
-                    pros::E_CONTROLLER_DIGITAL_DOWN)) {
-
-                if (sideToggleState != SideToggleState::Idle) {
-                    sideToggleState = SideToggleState::Idle;
-                    intake.stop();
-                }
-
-                // Lock autonomous execution.
-                autonexecuted = true;
-
-                // Stop manual drivetrain commands before auton.
-                chassis.arcade(0, 0);
-
-                pros::lcd::print(5, "Starting auton ID: %d", selectedId);
-
-                switch (selectedId) {
-
-                    case 0:
-                        twoStackAWP();
-                        break;
-
-                    case 1:
-                        threeStack();
-                        break;
-
-                    case 2:
-                        pros::lcd::print(5, "RED 1 not implemented");
-                        break;
-
-                    case 3:
-                        pros::lcd::print(5, "RED 2 not implemented");
-                        break;
-
-                    case 4:
-                        autonskills();
-                        break;
-                    
-
-                    default:
-                        pros::lcd::print(5, "Invalid auton ID!");
-                        break;
-                }
-
-                // Wait for outstanding LemLib movements.
-                chassis.waitUntilDone();
-
-                pros::lcd::print(5, "Auton completed!");
-                controller.rumble("..");
-            }
+            selector.showPracticeTelemetry();
+            chassis.arcade(0, 0);
+            autonskills();
+            chassis.waitUntilDone();
         }
 
         // =========================================
