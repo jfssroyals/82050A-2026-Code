@@ -9,12 +9,13 @@
 #include "pros/rtos.hpp"
 #include "wrist.hpp"
 #include "intake.hpp"
-#include "selector.hpp"
+// #include "selector.hpp"
 #include "pros/misc.h"
 #include "pros/optical.hpp"
 #include "ui_renderer.hpp"
 #include <cstdio>
 #include <cerrno>
+#include <atomic>
 #include "leds.hpp"
 
 pros::Controller controller(pros::E_CONTROLLER_MASTER);
@@ -22,7 +23,7 @@ pros::Controller controller(pros::E_CONTROLLER_MASTER);
 Claw claw('B');
 Wrist wrist('A');
 
-AutonSelector selector;
+// AutonSelector selector;
 bool autonexecuted = false;
 
 Lift lift(-9, 2, 10);
@@ -34,8 +35,7 @@ pros::Distance objectSensor(4);
 pros::Distance sideDistanceSensor(20);
 
 namespace {
-// Set to Alliance::Red or Alliance::Blue for automatic color rejection.
-constexpr auto sideToggleAlliance = AutonSelector::Alliance::Blue;
+std::atomic<bool> practiceTelemetryVisible{false};
 constexpr int sideToggleOpticalPort = 8;
 constexpr int sideToggleOuttakeSpeed = 127;
 constexpr int sideToggleReverseSpeed = 40;
@@ -62,8 +62,8 @@ const char* opticalColorName(OpticalColor color) {
     }
 }
 
-constexpr OpticalColor sideToggleTargetColor =
-    sideToggleAlliance == AutonSelector::Alliance::Blue ? OpticalColor::Blue : OpticalColor::Red;
+// Set to Red or Blue for automatic color rejection.
+constexpr OpticalColor sideToggleTargetColor = OpticalColor::Blue;
 }
 
 void rotateSideToggleToAlliance() {
@@ -196,7 +196,7 @@ void telemetryTask() {
 
     while (true) {
 
-        if (selector.isTelemetryVisible()) {
+        if (practiceTelemetryVisible.load()) {
 
             // ==========================================
             // 1. READ ROBOT DATA
@@ -376,7 +376,7 @@ void initialize() {
     // 1. INITIALIZATION
     // ==========================================
 
-    selector.clearConfirmation();
+    // selector.clearConfirmation();
 
     controller.rumble("..");
     pros::lcd::initialize();
@@ -397,9 +397,9 @@ void initialize() {
     // 3. AUTON SELECTOR
     // ==========================================
 
-    selector.setOrientation(AutonSelector::Orientation::Portrait);
-
-    selector.initialize();
+    // selector.setOrientation(AutonSelector::Orientation::Portrait);
+    // selector.initialize();
+    ui::currentOrientation = ui::Orientation::Portrait;
 
     // ==========================================
     // 4. MECHANISM INITIALIZATION
@@ -448,7 +448,15 @@ void autonomous() {
 
     // The competition system has entered autonomous.
     autonexecuted = true;
+    practiceTelemetryVisible.store(false);
 
+    // Leave exactly one routine uncommented for the match.
+    twoStackAWP();
+    // threeStack();
+    // twoStack();
+    // autonskills();
+
+    /*
     const int selectedId = selector.getConfirmedAuton();
 
     if (selectedId == -1) {
@@ -492,6 +500,7 @@ void autonomous() {
             pros::lcd::print(5, "Invalid auton ID!");
             return;
     }
+    */
 
     chassis.waitUntilDone();
 
@@ -561,7 +570,7 @@ void opcontrol() {
                 sideToggleState = SideToggleState::Idle;
                 intake.stop();
             }
-            selector.showPracticeTelemetry();
+            practiceTelemetryVisible.store(true);
             chassis.arcade(0, 0);
             // autonskills();
             twoStackAWP();

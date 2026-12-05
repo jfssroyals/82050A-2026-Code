@@ -1137,7 +1137,7 @@ void twoStack() {
     if (!pickUpStackAfterTurn({.minSpeed = 80, .earlyExitRange = 0.5})) return;
     
     // Raise the stack while turning to the goal.
-    lift.manual(80);
+    lift.manual(60);
     chassis.turnToHeading(40, 3000, {.minSpeed = 100});
     chassis.waitUntilDone();
     // go into the goal and score
@@ -1165,7 +1165,7 @@ void twoStack() {
     
     // Raise and score the second stack.
     // Raise and score the second stack.
-    lift.manual(127);
+    lift.manual(90);
     chassis.turnToHeading(155, 3000, {.minSpeed = 80, .earlyExitRange = 5}, false);
     chassis.arcade(127, 0);
     pros::delay(300);
