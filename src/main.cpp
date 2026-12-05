@@ -67,17 +67,20 @@ constexpr OpticalColor sideToggleTargetColor =
 }
 
 void rotateSideToggleToAlliance() {
-    constexpr std::uint32_t timeoutMs = 400;
+    constexpr std::uint32_t timeoutMs = 700;
     constexpr std::uint32_t pollIntervalMs = 2;
-    if (classifyOpticalHue(sideToggleOptical.get_hue()) == sideToggleTargetColor) return;
+    bool readyToDetectTarget =
+        classifyOpticalHue(sideToggleOptical.get_hue()) != sideToggleTargetColor;
 
     intake.spinOutward(sideToggleOuttakeSpeed);
     const std::uint32_t startedAt = pros::millis();
     while (pros::millis() - startedAt < timeoutMs) {
         pros::delay(pollIntervalMs);
-        if (classifyOpticalHue(sideToggleOptical.get_hue()) == sideToggleTargetColor) {
-            intake.spinInward(sideToggleReverseSpeed);
-            pros::delay(sideToggleReverseMs);
+        const OpticalColor color = classifyOpticalHue(sideToggleOptical.get_hue());
+        if (color == OpticalColor::Unknown) continue;
+        if (color != sideToggleTargetColor) {
+            readyToDetectTarget = true;
+        } else if (readyToDetectTarget) {
             break;
         }
     }
@@ -560,8 +563,9 @@ void opcontrol() {
             }
             selector.showPracticeTelemetry();
             chassis.arcade(0, 0);
-            autonskills();
-            chassis.waitUntilDone();
+            // autonskills();
+            twoStackAWP();
+            // chassis.waitUntilDone();
         }
 
         // =========================================
