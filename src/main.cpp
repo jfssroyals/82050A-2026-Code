@@ -411,11 +411,11 @@ void initialize() {
 
     pros::delay(1000);
 
-    claw.close();
+    // claw.close();
 
-    pros::delay(200);
+    // pros::delay(200);
 
-    lift.foldInSize(wrist);
+    // lift.foldInSize(wrist);
     chassis.setPose(0, 0, 0);
     // ==========================================
     // 5. START TELEMETRY TASK
@@ -451,10 +451,12 @@ void autonomous() {
     practiceTelemetryVisible.store(false);
 
     // Leave exactly one routine uncommented for the match.
-    twoStackAWP();
+    //twoStackAWP();
     // threeStack();
     // twoStack();
     // autonskills();
+    //testSmartStackPickup();
+    testPDStackPickup();
 
     /*
     const int selectedId = selector.getConfirmedAuton();

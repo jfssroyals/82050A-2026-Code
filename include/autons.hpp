@@ -29,6 +29,8 @@ bool turnToStack(StackSearchDirection direction);
 bool turnToStack(StackSearchDirection direction, double heading, double headingTolerance);
 bool driveToStack();
 bool alignByClawDistance();
+void testSmartStackPickup();
+void testPDStackPickup();
 void testing_ds();
 void toggleDriveSequence();
 void autonskills();

@@ -9,6 +9,7 @@
 #include "wrist.hpp"
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 #include <cstdint>
 
 extern pros::Distance sideDistanceSensor;
@@ -596,6 +597,382 @@ bool turnToStack(StackSearchDirection direction, double heading, double headingT
     int centerMm = 0;
     double targetHeading = 0;
     return findStackByTurning(direction, centerMm, targetHeading, heading, headingTolerance);
+}
+
+namespace {
+namespace smartStack {
+constexpr bool enableAutomaticPickup = false;
+constexpr int centerOffsetMm = 5;
+constexpr int maxCenterMm = 800;
+constexpr int maxSideMm = 600;
+constexpr int maxCenterSpreadMm = 65;
+constexpr int maxSideSpreadMm = 55;
+constexpr int sideTargetToleranceMm = 160;
+constexpr int recoverySideRangeMm = 350;
+constexpr int alignmentDeadbandMm = 35;
+constexpr int largeMisalignmentMm = 120;
+constexpr int mediumDistanceMm = 380;
+constexpr int closeDistanceMm = 220;
+constexpr int finalApproachMm = 145;
+constexpr int pickupDistanceMm = 45;
+constexpr int maxForward = 127;
+constexpr int farPower = 127;
+constexpr int mediumPower = 94;
+constexpr int closePower = 71;
+constexpr int correctionPower = 62;
+constexpr int finalPower = 56;
+constexpr int normalMaxSteering = 8;
+constexpr int correctionMaxSteering = 14;
+constexpr int recoveryMaxSteering = 9;
+constexpr int finalMaxSteering = 1;
+constexpr int steeringStep = 2;
+constexpr double headingGain = 1.5;
+constexpr double approachSteeringScale = 0.79375;
+constexpr double finalSteeringScale = 0.9525;
+constexpr double headingDeadbandDeg = 1.0;
+constexpr double smallHeadingStepDeg = 3.0;
+constexpr double largeHeadingStepDeg = 10.0;
+constexpr double recoveryHeadingStepDeg = 6.0;
+constexpr double maxHeadingOffsetDeg = 35.0;
+constexpr int sideVoteSign = 1; // Inverts the side-sensor votes only.
+constexpr int smallVoteSamples = 4;
+constexpr int largeVoteSamples = 5;
+constexpr int reversalSamples = 7;
+constexpr int missingSideSamples = 3;
+constexpr int pickupSamples = 3;
+constexpr int liftPower = 127;
+constexpr std::uint32_t clawCloseMs = 275;
+constexpr std::uint32_t liftRaiseMs = 300;
+constexpr std::uint32_t sampleMs = 20;
+constexpr std::uint32_t settleMs = 250;
+constexpr std::uint32_t telemetryMs = 100;
+constexpr std::uint32_t approachTimeoutMs = 6000;
+
+enum class Mode { NormalApproach, Correction, Recovery, FinalApproach, Pickup, Complete, Failed };
+
+const char* modeName(Mode mode) {
+    switch (mode) {
+        case Mode::NormalApproach: return "NORMAL_APPROACH";
+        case Mode::Correction: return "CORRECTION";
+        case Mode::Recovery: return "RECOVERY";
+        case Mode::FinalApproach: return "FINAL_APPROACH";
+        case Mode::Pickup: return "PICKUP";
+        case Mode::Complete: return "COMPLETE";
+        case Mode::Failed: return "FAILED";
+    }
+    return "UNKNOWN";
+}
+
+struct DistanceFilter {
+    static constexpr int windowSize = 3;
+    int samples[windowSize]{};
+    int next = 0;
+    int count = 0;
+    int confidence = 0;
+    int misses = 0;
+    int raw = 0;
+    int median = 0;
+
+    bool read(pros::Distance& sensor, int maxMm, int maxSpreadMm) {
+        raw = sensor.get();
+        if (raw == PROS_ERR || raw <= 0 || raw > maxMm) {
+            count = 0;
+            confidence = 0;
+            median = 0;
+            // A sensor error is different from a working beam returning no nearby target.
+            misses = raw == PROS_ERR || raw < 0 ? 0 : std::min(misses + 1, missingSideSamples);
+            return false;
+        }
+
+        misses = 0;
+        samples[next] = raw;
+        next = (next + 1) % windowSize;
+        count = std::min(count + 1, windowSize);
+        if (count < windowSize) return false;
+
+        int sorted[windowSize];
+        std::copy_n(samples, windowSize, sorted);
+        std::sort(sorted, sorted + windowSize);
+        median = sorted[windowSize / 2];
+        const bool stable = sorted[windowSize - 1] - sorted[0] <= maxSpreadMm;
+        confidence = stable ? std::min(confidence + 1, 5) : std::max(0, confidence - 2);
+        return stable && confidence >= 2;
+    }
+};
+
+struct Alignment {
+    int vote = 0;
+    int differenceMm = 0;
+    bool large = false;
+    bool uncertain = true;
+    const char* evidence = "side readings uncertain";
+};
+
+Alignment assessAlignment(const DistanceFilter& left, bool leftReady,
+                          const DistanceFilter& right, bool rightReady,
+                          const DistanceFilter& center, bool centerReady) {
+    // Range gates associate readings with the target region. They allow for different ridges
+    // and use the raw reference plane of the center sensor only for this loose comparison.
+    const auto nearTarget = [&](const DistanceFilter& side) {
+        return centerReady ? std::abs(side.median - center.median) <= sideTargetToleranceMm :
+                             side.median <= recoverySideRangeMm;
+    };
+    const bool leftTarget = leftReady && nearTarget(left);
+    const bool rightTarget = rightReady && nearTarget(right);
+
+    if (leftReady && rightReady && (leftTarget || rightTarget)) {
+        const int difference = right.median - left.median;
+        const int magnitude = std::abs(difference);
+        if (magnitude <= alignmentDeadbandMm) return {0, difference, false, false, "within deadband"};
+
+        const bool leftCloser = difference > 0;
+        if (leftCloser ? leftTarget : rightTarget) {
+            return {sideVoteSign * (leftCloser ? -1 : 1), difference,
+                    magnitude >= largeMisalignmentMm, false, "stable side difference"};
+        }
+        return {};
+    }
+
+    if (leftTarget && right.misses >= missingSideSamples) {
+        return {-sideVoteSign, 0, true, false, "left target, right beam clear"};
+    }
+    if (rightTarget && left.misses >= missingSideSamples) {
+        return {sideVoteSign, 0, true, false, "right target, left beam clear"};
+    }
+    // A narrow stack can be centered between both side beams.
+    if (centerReady && left.misses >= missingSideSamples && right.misses >= missingSideSamples) {
+        return {0, 0, false, false, "center target, both side beams clear"};
+    }
+    return {};
+}
+
+bool pickupCancelled() {
+    return controller.get_digital(pros::E_CONTROLLER_DIGITAL_X) != 0;
+}
+
+bool waitForPickupStep(std::uint32_t durationMs) {
+    const auto start = pros::millis();
+    while (pros::millis() - start < durationMs) {
+        if (pickupCancelled()) return false;
+        pros::delay(sampleMs);
+    }
+    return !pickupCancelled();
+}
+} // namespace smartStack
+} // namespace
+
+void testSmartStackPickup() {
+    using namespace smartStack;
+
+    const auto stopDrive = [] { chassis.tank(0, 0, true); };
+    Mode mode = Mode::Recovery;
+    const auto transition = [&](Mode next, const char* reason) {
+        if (mode == next) return;
+        std::printf("Smart stack %s -> %s: %s\n", modeName(mode), modeName(next), reason);
+        mode = next;
+    };
+    const auto fail = [&](const char* reason) {
+        stopDrive();
+        lift.stop();
+        transition(Mode::Failed, reason);
+    };
+
+    // Do not compete with a motion already running on the chassis.
+    if (chassis.isInMotion()) {
+        chassis.cancelAllMotions();
+        fail("chassis motion was already active");
+        return;
+    }
+    stopDrive();
+    const double approachHeading = imu.get_rotation();
+    if (!std::isfinite(approachHeading) || approachHeading == PROS_ERR_F) {
+        fail("IMU unavailable");
+        return;
+    }
+    std::printf("Smart stack %s: acquiring initial confidence\n", modeName(mode));
+
+    DistanceFilter left, center, right;
+    double targetHeading = approachHeading;
+    int pendingVote = 0;
+    bool pendingLarge = false;
+    bool pendingRecovery = true;
+    int voteSamples = 0;
+    int lastCorrection = 0;
+    int steering = 0;
+    int speedLimit = maxForward;
+    int closeSamples = 0;
+    bool finalApproach = false;
+    bool largeCorrection = false;
+    const auto start = pros::millis();
+    auto lastTelemetry = start - telemetryMs;
+    auto lastCorrectionTime = start - settleMs;
+
+    while (pros::millis() - start < approachTimeoutMs) {
+        if (pickupCancelled()) {
+            fail("X cancelled approach");
+            return;
+        }
+        const auto now = pros::millis();
+        const bool leftReady = left.read(leftClawDistance, maxSideMm, maxSideSpreadMm);
+        const bool centerReady = center.read(distanceSensor, maxCenterMm, maxCenterSpreadMm);
+        const bool rightReady = right.read(rightClawDistance, maxSideMm, maxSideSpreadMm);
+        const int centerMm = center.median > 0 ? std::max(0, center.median - centerOffsetMm) : 0;
+        const double heading = imu.get_rotation();
+        if (!std::isfinite(heading) || heading == PROS_ERR_F) {
+            fail("IMU lost");
+            return;
+        }
+        if (pickupCancelled()) {
+            fail("X cancelled approach");
+            return;
+        }
+        if (pros::millis() - start >= approachTimeoutMs) break;
+
+        const auto alignment = assessAlignment(left, leftReady, right, rightReady, center, centerReady);
+        const bool closeReading = center.raw > 0 && center.raw - centerOffsetMm <= pickupDistanceMm;
+        const bool atPickup = centerReady && closeReading && centerMm <= pickupDistanceMm;
+        closeSamples = atPickup ? closeSamples + 1 : 0;
+        const bool correctionSettling = now - lastCorrectionTime < settleMs;
+        if (centerReady && !finalApproach && centerMm <= finalApproachMm &&
+            !alignment.uncertain && !alignment.large &&
+            !(mode == Mode::Correction && correctionSettling)) {
+            finalApproach = true;
+            targetHeading = heading;
+        }
+
+        int forward = 0;
+        int turnLimit = 0;
+        const bool recovering = !centerReady || (!finalApproach && alignment.uncertain);
+        const bool guideRecovery = !centerReady && !finalApproach && alignment.vote != 0;
+        const int vote = !closeReading && !finalApproach && (!recovering || guideRecovery) ?
+                         alignment.vote : 0;
+        if (vote == 0 || vote != pendingVote || alignment.large != pendingLarge ||
+            recovering != pendingRecovery) {
+            voteSamples = 0;
+        }
+        if (vote != 0) ++voteSamples;
+        pendingVote = vote;
+        pendingLarge = alignment.large;
+        pendingRecovery = recovering;
+
+        int votesNeeded = alignment.large || guideRecovery ? largeVoteSamples : smallVoteSamples;
+        if (lastCorrection != 0 && vote == -lastCorrection) votesNeeded = reversalSamples;
+        const bool confirmed = voteSamples >= votesNeeded;
+        if (confirmed && !correctionSettling) {
+            const double step = guideRecovery ? recoveryHeadingStepDeg :
+                                alignment.large ? largeHeadingStepDeg : smallHeadingStepDeg;
+            targetHeading = std::clamp(heading + vote * step,
+                                       approachHeading - maxHeadingOffsetDeg,
+                                       approachHeading + maxHeadingOffsetDeg);
+            lastCorrection = vote;
+            lastCorrectionTime = now;
+            largeCorrection = alignment.large;
+            voteSamples = 0;
+            std::printf("Smart stack correction: %s vote=%+d step=%.1f imu=%.1f target=%.1f\n",
+                        alignment.evidence, vote, step, heading, targetHeading);
+        }
+
+        if (closeReading) {
+            // Pause as soon as a close reading arrives. Pickup needs a stable window
+            // and consecutive close samples, including the latest raw reading.
+            transition(centerReady ? Mode::FinalApproach : Mode::Recovery,
+                       centerReady ? "checking pickup distance" : "close reading needs confirmation");
+        } else if (recovering) {
+            transition(Mode::Recovery, centerReady ? alignment.evidence : "center target unreliable");
+            // No forward motion during recovery. A confirmed side vote may turn
+            // toward the stack while the center beam is missing.
+            if (guideRecovery && vote == lastCorrection && now - lastCorrectionTime < settleMs) {
+                turnLimit = recoveryMaxSteering;
+            } else {
+                targetHeading = heading;
+            }
+        } else {
+            int stagePower = farPower;
+            if (centerMm <= mediumDistanceMm) stagePower = mediumPower;
+            if (centerMm <= closeDistanceMm) stagePower = closePower;
+            speedLimit = std::min(speedLimit, stagePower);
+            forward = speedLimit;
+            turnLimit = normalMaxSteering;
+
+            if (finalApproach) {
+                transition(Mode::FinalApproach, "center inside final approach range");
+                forward = std::min(forward, finalPower);
+                turnLimit = finalMaxSteering;
+            } else if (now - lastCorrectionTime < settleMs) {
+                transition(Mode::Correction, largeCorrection ? "confirmed large offset" : "confirmed small offset");
+                if (largeCorrection) {
+                    forward = std::min(forward, correctionPower);
+                    turnLimit = std::min(correctionMaxSteering, forward);
+                }
+            } else {
+                transition(Mode::NormalApproach, "holding heading between confirmed corrections");
+            }
+        }
+
+        if (forward == 0 && turnLimit == 0) {
+            steering = 0;
+            stopDrive();
+        } else {
+            const double error = targetHeading - heading;
+            double gain = headingGain;
+            if (mode == Mode::FinalApproach) gain *= finalSteeringScale;
+            if (mode == Mode::NormalApproach || mode == Mode::Correction) gain *= approachSteeringScale;
+            const int requested = std::abs(error) <= headingDeadbandDeg ? 0 :
+                static_cast<int>(std::lround(std::clamp(error * gain, -double(turnLimit), double(turnLimit))));
+            steering = std::clamp(steering + std::clamp(requested - steering, -steeringStep, steeringStep),
+                                  -turnLimit, turnLimit);
+            // Reserve room for the full steering differential at maximum forward power.
+            forward = std::min(forward, maxForward - std::abs(steering));
+            // More left forward power turns clockwise, positive on the PROS IMU.
+            chassis.tank(forward + steering, forward - steering, true);
+        }
+
+        if (now - lastTelemetry >= telemetryMs || closeSamples >= pickupSamples) {
+            lastTelemetry = now;
+            std::printf("Smart stack %s L=%d/%d C=%d/%d R=%d/%d confidence=%d/%d/%d "
+                        "error=%+dmm vote=%+d large=%d turn=%+d fwd=%d imu=%.1f target=%.1f evidence=%s\n",
+                        modeName(mode), left.raw, left.median, center.raw, centerMm, right.raw, right.median,
+                        left.confidence, center.confidence, right.confidence, alignment.differenceMm,
+                        vote, alignment.large, steering, forward, heading, targetHeading, alignment.evidence);
+        }
+        if (closeSamples >= pickupSamples) {
+            stopDrive();
+            if (pickupCancelled()) {
+                fail("X cancelled before pickup");
+                return;
+            }
+            if (!enableAutomaticPickup) {
+                transition(Mode::Complete, "pickup distance confirmed, automatic pickup disabled");
+                return;
+            }
+            transition(Mode::Pickup, "pickup distance confirmed");
+            claw.close();
+            if (!waitForPickupStep(clawCloseMs)) {
+                fail("X cancelled during claw closure");
+                return;
+            }
+            lift.manual(liftPower);
+            if (!waitForPickupStep(liftRaiseMs)) {
+                fail("X cancelled while raising lift");
+                return;
+            }
+            lift.getMotorGroup().set_brake_mode_all(pros::E_MOTOR_BRAKE_HOLD);
+            lift.stop();
+            transition(Mode::Complete, "lift raise complete");
+            return;
+        }
+        pros::delay(sampleMs);
+    }
+
+    fail("maximum approach time exceeded");
+}
+
+namespace pdStackPickup {
+void run(pros::Distance& leftSensor, pros::Distance& rightSensor, pros::Imu& inertial);
+}
+
+void testPDStackPickup() {
+    pdStackPickup::run(leftClawDistance, rightClawDistance, imu);
 }
 
 bool alignByClawDistance() {
