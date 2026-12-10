@@ -5,6 +5,7 @@
 #include "claw.hpp"
 #include "intake.hpp"
 #include "wrist.hpp"
+#include "pros/optical.hpp"
 
 // global objects defined in main.cpp
 extern pros::Controller controller;
@@ -16,13 +17,18 @@ extern Intake intake;
 extern pros::Distance distanceSensor;
 extern pros::Distance objectSensor;
 extern pros::Distance sideDistanceSensor;
+extern pros::Optical sideToggleOptical;
+
+enum class AllianceColor { Red, Blue };
+enum class OpticalColor { Unknown, Red, Yellow, Blue };
+OpticalColor classifyOpticalHue(double hue);
 
 // auton routines
 void left3pin();
 void twoStackAWP();
 void twoStack();
 void threeStack();
-void rotateSideToggleToAlliance();
+void auto_Side_Toggle(AllianceColor targetColor);
 enum class StackSearchDirection { Left, Right };
 bool turnToStack(StackSearchDirection direction);
 // Heading and tolerance are in LemLib field degrees.

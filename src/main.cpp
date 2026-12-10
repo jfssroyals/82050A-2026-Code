@@ -33,25 +33,14 @@ Intake intake(1);
 pros::Distance distanceSensor(7);
 pros::Distance objectSensor(4);
 pros::Distance sideDistanceSensor(20);
+pros::Optical sideToggleOptical(8);
 
 namespace {
 std::atomic<bool> practiceTelemetryVisible{false};
-constexpr int sideToggleOpticalPort = 8;
 constexpr int sideToggleOuttakeSpeed = 127;
 constexpr int sideToggleReverseSpeed = 40;
 constexpr std::uint32_t sideToggleReverseMs = 15;
 constexpr double sideToggleOpticalIntegrationMs = 20;
-pros::Optical sideToggleOptical(sideToggleOpticalPort);
-
-enum class OpticalColor { Unknown, Red, Yellow, Blue };
-
-OpticalColor classifyOpticalHue(double hue) {
-    if (!(hue >= 0 && hue < 360)) return OpticalColor::Unknown;
-    if (hue <= 30 || hue >= 330) return OpticalColor::Red;
-    if (hue >= 40 && hue <= 80) return OpticalColor::Yellow;
-    if (hue >= 180 && hue <= 260) return OpticalColor::Blue;
-    return OpticalColor::Unknown;
-}
 
 const char* opticalColorName(OpticalColor color) {
     switch (color) {
@@ -64,27 +53,6 @@ const char* opticalColorName(OpticalColor color) {
 
 // Set to Red or Blue for automatic color rejection.
 constexpr OpticalColor sideToggleTargetColor = OpticalColor::Blue;
-}
-
-void rotateSideToggleToAlliance() {
-    constexpr std::uint32_t timeoutMs = 700;
-    constexpr std::uint32_t pollIntervalMs = 2;
-    bool readyToDetectTarget =
-        classifyOpticalHue(sideToggleOptical.get_hue()) != sideToggleTargetColor;
-
-    intake.spinOutward(sideToggleOuttakeSpeed);
-    const std::uint32_t startedAt = pros::millis();
-    while (pros::millis() - startedAt < timeoutMs) {
-        pros::delay(pollIntervalMs);
-        const OpticalColor color = classifyOpticalHue(sideToggleOptical.get_hue());
-        if (color == OpticalColor::Unknown) continue;
-        if (color != sideToggleTargetColor) {
-            readyToDetectTarget = true;
-        } else if (readyToDetectTarget) {
-            break;
-        }
-    }
-    intake.stop();
 }
 
 constexpr std::uint32_t objectDetectionTimeMs = 1000;
@@ -442,8 +410,6 @@ void disabled() {
 }
 
 
-ASSET(test_path_txt);
-
 void autonomous() {
 
     // The competition system has entered autonomous.
@@ -512,15 +478,11 @@ void autonomous() {
 }
 
 
-
-
-
 enum class AutoGrabState {
     ARMED,
     DISARMED,
     WAITING_FOR_CLEAR
 };
-
 
 
 void opcontrol() {

@@ -23,6 +23,7 @@ int intakePickupStep = 0; // 0 idle, 1 detecting, 2 gripping, 3 raising, 4 flipp
 bool intakePickupTracking = false;
 std::uint32_t intakePickupStepStartedMs = 0;
 void update_intake_pick_up(std::uint32_t detectionHoldMs, bool latchDetection);
+void liftToStage(int stage);
 
 // Positive X decreases the distance to the wall on the robot's right at heading 0.
 constexpr int wallDistanceToXSign = -1;
@@ -96,6 +97,7 @@ void pickUpMatchloadSinglePin(std::uint32_t driveTimeMs = 1000U, int pickupThrot
     pros::delay(150);
     lift.stop();
 }
+
 }
 
 bool intake_pick_up_active() { return intakePickupStep != 0; }
@@ -108,9 +110,6 @@ void cancel_intake_pick_up() {
 }
 
 void autonskills() {
-    // Earlier skills stages are disabled for this route test.
-
-
     // // run threeStack() for auton skills
     // // threeStack();
     
@@ -207,7 +206,6 @@ void autonskills() {
     pros::delay(100);
     
     // Far Goal Matchload Code
-    constexpr std::uint32_t farGoalLiftRaiseMs[] = {175, 400, 650, 950};
     for (int i = 0; i < 4; ++i) {
         // Move to the far goal and score
         const auto detectionStart = pros::millis();
@@ -227,11 +225,9 @@ void autonskills() {
             pros::delay(10);
         }
         chassis.waitUntilDone();
-        const std::uint32_t liftRaiseMs = farGoalLiftRaiseMs[i];
-        pros::Task raiseLift([liftRaiseMs] {
-            lift.manual(100);
-            pros::delay(liftRaiseMs);
-            lift.stop();
+        const int liftStage = i + 1;
+        pros::Task raiseLift([liftStage] {
+            liftToStage(liftStage);
         }, "Far goal lift");
 
         chassis.turnToHeading(-30, 2000, {.minSpeed = 75, .earlyExitRange = 3});
@@ -330,33 +326,7 @@ void autonskills() {
     pros::delay(300);
 }
 
-void start_intake_pick_up() {
-    if (intake_pick_up_active()) return;
-    claw.open();
-    intake.spinInward();
-    intakePickupTracking = false;
-    intakePickupStep = 1;
-}
 
-bool waitForObject() {
-    const std::uint32_t startTime = pros::millis();
-    std::uint32_t detectedSince = 0;
-    bool trackingObject = false;
-    for (auto now = startTime; now - startTime < 10000U; now = pros::millis()) {
-        const int distance = objectSensor.get();
-        if (distance != PROS_ERR && distance > 0 && distance < constants::objectDetectionMaxMm) {
-            if (!trackingObject) {
-                trackingObject = true;
-                detectedSince = now;
-            }
-            if (now - detectedSince >= 1500U) return true;
-        } else {
-            trackingObject = false;
-        }
-        pros::delay(10);
-    }
-    return false;
-}
 
 namespace {
 void update_intake_pick_up(std::uint32_t detectionHoldMs, bool latchDetection) {
@@ -844,7 +814,7 @@ void threeStack() {
     // pros::delay(400);
     // chassis.tank(0, 0, true);
     // Toggle
-    rotateSideToggleToAlliance();
+    auto_Side_Toggle(AllianceColor::Blue);
     
     // Go into the goal and score the first pin
     lift.getMotorGroup().set_brake_mode_all(pros::E_MOTOR_BRAKE_HOLD);
@@ -1006,7 +976,7 @@ void twoStackAWP() {
     // pros::delay(400);
     // chassis.tank(0, 0, true);
     // Toggle
-    rotateSideToggleToAlliance();
+    auto_Side_Toggle(AllianceColor::Blue);
     
     // Go into the goal and score the first pin
     lift.getMotorGroup().set_brake_mode_all(pros::E_MOTOR_BRAKE_HOLD);
@@ -1105,7 +1075,7 @@ void twoStack() {
     // pros::delay(400);
     // chassis.tank(0, 0, true);
     // Toggle
-    rotateSideToggleToAlliance();
+    auto_Side_Toggle(AllianceColor::Blue);
     
     // Go into the goal and score the first pin
     lift.getMotorGroup().set_brake_mode_all(pros::E_MOTOR_BRAKE_HOLD);
@@ -1179,3 +1149,82 @@ void twoStack() {
     pros::delay(500);
 }
 
+//---------------------------------------------------------------------------------//
+//                             FUNCTIONS                                          //
+//-------------------------------------------------------------------------------//
+
+OpticalColor classifyOpticalHue(double hue) {
+    if (!(hue >= 0 && hue < 360)) return OpticalColor::Unknown;
+    if (hue <= 30 || hue >= 330) return OpticalColor::Red;
+    if (hue >= 40 && hue <= 80) return OpticalColor::Yellow;
+    if (hue >= 180 && hue <= 260) return OpticalColor::Blue;
+    return OpticalColor::Unknown;
+}
+
+// AUTO TOGGLE TO ALLIANCE FOR AUTONS
+void auto_Side_Toggle(AllianceColor targetColor) {
+    constexpr std::uint32_t timeoutMs = 700;
+    constexpr std::uint32_t pollIntervalMs = 2;
+    constexpr int outtakeSpeed = 127;
+    const OpticalColor target =
+        targetColor == AllianceColor::Red ? OpticalColor::Red : OpticalColor::Blue;
+    bool readyToDetectTarget = classifyOpticalHue(sideToggleOptical.get_hue()) != target;
+
+    intake.spinOutward(outtakeSpeed);
+    const std::uint32_t startedAt = pros::millis();
+    while (pros::millis() - startedAt < timeoutMs) {
+        pros::delay(pollIntervalMs);
+        const OpticalColor color = classifyOpticalHue(sideToggleOptical.get_hue());
+        if (color == OpticalColor::Unknown) continue;
+        if (color != target) {
+            readyToDetectTarget = true;
+        } else if (readyToDetectTarget) {
+            break;
+        }
+    }
+    intake.stop();
+}
+
+void start_intake_pick_up() {
+    if (intake_pick_up_active()) return;
+    claw.open();
+    intake.spinInward();
+    intakePickupTracking = false;
+    intakePickupStep = 1;
+}
+
+bool waitForObject() {
+    const std::uint32_t startTime = pros::millis();
+    std::uint32_t detectedSince = 0;
+    bool trackingObject = false;
+    for (auto now = startTime; now - startTime < 10000U; now = pros::millis()) {
+        const int distance = objectSensor.get();
+        if (distance != PROS_ERR && distance > 0 && distance < constants::objectDetectionMaxMm) {
+            if (!trackingObject) {
+                trackingObject = true;
+                detectedSince = now;
+            }
+            if (now - detectedSince >= 1500U) return true;
+        } else {
+            trackingObject = false;
+        }
+        pros::delay(10);
+    }
+    return false;
+}
+
+namespace {
+void liftToStage(int stage) {
+    constexpr std::uint32_t stageRaiseMs[] = {175, 400, 650, 950};
+    constexpr int stageCount = sizeof(stageRaiseMs) / sizeof(stageRaiseMs[0]);
+    if (stage < 1 || stage > stageCount) {
+        pros::lcd::print(5, "Invalid lift stage: %d", stage);
+        lift.stop();
+        return;
+    }
+
+    lift.manual(100);
+    pros::delay(stageRaiseMs[stage - 1]);
+    lift.stop();
+}
+}
