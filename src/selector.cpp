@@ -9,14 +9,7 @@
 namespace {
 constexpr int TWO_STACK_AWP = 0;
 constexpr int AUTON_2 = 1;
-constexpr int AUTON_RED_1 = 2;
-constexpr int AUTON_RED_2 = 3;
 constexpr int AUTON_SKILLS = 4;
-constexpr int CHOTTU = 6;
-constexpr int FILLER = 7;
-constexpr int LEBRON = 8;
-constexpr int DINGALINGA = 9;
-constexpr int IMCRACKED = 10;
 
 void centeredText(int centerX, int y, const char* text,
                   pros::Color color = pros::Color::white) {
@@ -29,14 +22,7 @@ void centeredText(int centerX, int y, const char* text,
 const std::vector<AutonSelector::AutonDefinition> AutonSelector::AUTONS = {
     {TWO_STACK_AWP, "2 stackAWP", AutonMode::Competition, AutonSide::Loader, Alliance::Blue},
     {AUTON_2, "BLUE 2", AutonMode::Competition, AutonSide::NonLoader, Alliance::Blue},
-    {AUTON_RED_1, "RED 1", AutonMode::Competition, AutonSide::Loader, Alliance::Red},
-    {AUTON_RED_2, "RED 2", AutonMode::Competition, AutonSide::NonLoader, Alliance::Red},
-    {AUTON_SKILLS, "SKILLS", AutonMode::Skills, AutonSide::Loader},
-    {CHOTTU, "CHOTTU", AutonMode::Competition, AutonSide::NonLoader},
-    {FILLER, "FILLER", AutonMode::Competition, AutonSide::NonLoader},
-    {LEBRON, "LEBRON", AutonMode::Competition, AutonSide::NonLoader},
-    {DINGALINGA, "DINGALINGA", AutonMode::Competition, AutonSide::NonLoader},
-    {IMCRACKED, "IMCRACKED", AutonMode::Competition, AutonSide::Loader}
+    {AUTON_SKILLS, "SKILLS", AutonMode::Skills, AutonSide::Loader}
 };
 
 AutonSelector::AutonSelector() = default;

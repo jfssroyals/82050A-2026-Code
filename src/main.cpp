@@ -3,19 +3,18 @@
 
 #include "autons.hpp"
 #include "constants.hpp"
+#include "selector.hpp"
 
 #include "lift.hpp"
 #include "claw.hpp"
 #include "pros/rtos.hpp"
 #include "wrist.hpp"
 #include "intake.hpp"
-// #include "selector.hpp"
 #include "pros/misc.h"
 #include "pros/optical.hpp"
 #include "ui_renderer.hpp"
 #include <cstdio>
 #include <cerrno>
-#include <atomic>
 #include "leds.hpp"
 
 pros::Controller controller(pros::E_CONTROLLER_MASTER);
@@ -23,8 +22,7 @@ pros::Controller controller(pros::E_CONTROLLER_MASTER);
 Claw claw('B');
 Wrist wrist('A');
 
-// AutonSelector selector;
-bool autonexecuted = false;
+AutonSelector selector;
 
 Lift lift(-9, 2, 10);
 
@@ -36,7 +34,6 @@ pros::Distance sideDistanceSensor(20);
 pros::Optical sideToggleOptical(8);
 
 namespace {
-std::atomic<bool> practiceTelemetryVisible{false};
 constexpr int sideToggleOuttakeSpeed = 127;
 constexpr int sideToggleReverseSpeed = 40;
 constexpr std::uint32_t sideToggleReverseMs = 15;
@@ -164,7 +161,7 @@ void telemetryTask() {
 
     while (true) {
 
-        if (practiceTelemetryVisible.load()) {
+        if (selector.isTelemetryVisible()) {
 
             // ==========================================
             // 1. READ ROBOT DATA
@@ -344,8 +341,6 @@ void initialize() {
     // 1. INITIALIZATION
     // ==========================================
 
-    // selector.clearConfirmation();
-
     controller.rumble("..");
     pros::lcd::initialize();
     sideToggleOptical.set_led_pwm(75);
@@ -362,15 +357,7 @@ void initialize() {
     // lift.rotationSensor.reset_position();
 
     // ==========================================
-    // 3. AUTON SELECTOR
-    // ==========================================
-
-    // selector.setOrientation(AutonSelector::Orientation::Portrait);
-    // selector.initialize();
-    ui::currentOrientation = ui::Orientation::Portrait;
-
-    // ==========================================
-    // 4. MECHANISM INITIALIZATION
+    // 3. MECHANISM INITIALIZATION
     // ==========================================
 
     // lift.reset();
@@ -385,9 +372,13 @@ void initialize() {
 
     lift.foldInSize(wrist);
     chassis.setPose(0, 0, 0);
+
     // ==========================================
-    // 5. START TELEMETRY TASK
+    // 4. AUTONOMOUS SELECTOR AND TELEMETRY
     // ==========================================
+
+    selector.setOrientation(AutonSelector::Orientation::Portrait);
+    selector.initialize();
 
     static pros::Task* telemetryTaskHandle = nullptr;
 
@@ -407,22 +398,13 @@ void competition_initialize() {}
 
 void disabled() {
     cancel_intake_pick_up();
+    selector.clearConfirmation();
+    selector.render();
 }
 
 
 void autonomous() {
 
-    // The competition system has entered autonomous.
-    autonexecuted = true;
-    practiceTelemetryVisible.store(false);
-
-    // Leave exactly one routine uncommented for the match.
-    twoStackAWP();
-    // threeStack();
-    // twoStack();
-    // autonskills();
-
-    /*
     const int selectedId = selector.getConfirmedAuton();
 
     if (selectedId == -1) {
@@ -431,42 +413,21 @@ void autonomous() {
         return;
     }
 
-    pros::lcd::print(5, "Starting auton ID: %d", selectedId);
-
-    if (controller.get_digital_new_press(pros::E_CONTROLLER_DIGITAL_DOWN)){
-        //threeStack();
-        //single_pin_blue();
-        autonskills();
-        return;
-    }
-
-
     switch (selectedId) {
-
         case 0:
             twoStackAWP();
             break;
-
         case 1:
             threeStack();
             break;
-
-        case 2:
-            pros::lcd::print(5, "RED 1 not implemented");
-            return;
-
-        case 3:
-            pros::lcd::print(5, "RED 2 not implemented");
-            return;
-
         case 4:
             autonskills();
             break;
         default:
             pros::lcd::print(5, "Invalid auton ID!");
+            controller.rumble("---");
             return;
     }
-    */
 
     chassis.waitUntilDone();
 
@@ -523,33 +484,11 @@ void opcontrol() {
         }
 
         // =========================================
-        // OPTIONAL AUTONOMOUS TESTING
-        // =========================================
-
-        if (!drivetrainLocked && !autonexecuted &&
-            controller.get_digital_new_press(pros::E_CONTROLLER_DIGITAL_DOWN)) {
-            if (sideToggleState != SideToggleState::Idle) {
-                sideToggleState = SideToggleState::Idle;
-                intake.stop();
-            }
-            practiceTelemetryVisible.store(true);
-            chassis.arcade(0, 0);
-            // autonskills();
-            twoStackAWP();
-            // chassis.waitUntilDone();
-        }
-
-        // =========================================
         // DRIVER CONTROL
         // This runs even when no auton is selected.
         // =========================================
 
-        const bool distanceTestPressed = controller.get_digital_new_press(pros::E_CONTROLLER_DIGITAL_UP);
-        if (!drivetrainLocked && distanceTestPressed) {
-            chassis.arcade(0, 0);
-            testing_ds();
-            chassis.setBrakeMode(pros::E_MOTOR_BRAKE_BRAKE);
-        } else if (!drivetrainLocked) {
+        if (!drivetrainLocked) {
             const int leftY = controller.get_analog(pros::E_CONTROLLER_ANALOG_LEFT_Y);
             const int rightX = controller.get_analog(pros::E_CONTROLLER_ANALOG_RIGHT_X);
             if (leftY >= -driveStickDeadband && leftY <= driveStickDeadband &&
