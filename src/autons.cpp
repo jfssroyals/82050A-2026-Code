@@ -968,11 +968,11 @@ void testSmartStackPickup() {
 }
 
 namespace pdStackPickup {
-void run(pros::Distance& leftSensor, pros::Distance& rightSensor, pros::Imu& inertial);
+void run(pros::Distance& leftSensor, pros::Distance& rightSensor);
 }
 
 void testPDStackPickup() {
-    pdStackPickup::run(leftClawDistance, rightClawDistance, imu);
+    pdStackPickup::run(leftClawDistance, rightClawDistance);
 }
 
 bool alignByClawDistance() {

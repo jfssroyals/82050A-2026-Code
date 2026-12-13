@@ -448,7 +448,7 @@ void autonomous() {
 
     // The competition system has entered autonomous.
     autonexecuted = true;
-    practiceTelemetryVisible.store(false);
+    practiceTelemetryVisible.store(true);
 
     // Leave exactly one routine uncommented for the match.
     //twoStackAWP();

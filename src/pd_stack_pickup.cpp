@@ -7,6 +7,27 @@
 
 namespace pdStackPickup {
 namespace {
+// PD TUNING CONSTANTS
+constexpr double kp = 0.08;   // Was 0.12
+constexpr double kd = 0.008;  // Was 0.010 
+constexpr double maxSteering = 16.0; // Was 20.0 16 14
+constexpr double initialDeadbandMm = 30.0;
+constexpr double nearDeadbandMm = 15.0;
+constexpr double farDeadbandMm = 35.0;
+constexpr double nearDeadbandDistanceMm = 145.0;
+constexpr double farDeadbandDistanceMm = 500.0;
+constexpr double maxTurnToForwardRatio = 0.18;
+constexpr double errorFilterSeconds = 0.12;
+constexpr double derivativeFilterSeconds = 0.16;
+constexpr double steeringSlewRate = 75.0; // Power units per second.
+constexpr int steeringDirection = 1;
+constexpr double finalPDScale = 0.30;  // Was 0.30
+constexpr double finalMaxSteering = 5.0; // Was 5.0
+constexpr double singleSideErrorMm = 140.0;
+constexpr int singleSideSamples = 4; // Was 4
+constexpr double maxErrorMm = 220.0;
+constexpr double maxDerivativeMmPerSec = 450.0;
+
 constexpr bool enableAutomaticPickup = true;
 constexpr int centerOffsetMm = 5;
 constexpr int maxCenterMm = 800;
@@ -15,6 +36,11 @@ constexpr int centerSpreadMm = 65;
 constexpr int sideSpreadMm = 70;
 // A loose range gate rejects unrelated objects without requiring matching ridges.
 constexpr int sideTargetToleranceMm = 200;
+constexpr int sideAcquisitionRangeMm = 650;
+constexpr int minimumRangeWithoutCenterMm = 100;
+constexpr int centerAcquisitionMm = 500;
+constexpr int centerAcquisitionSamples = 3;
+constexpr std::uint32_t targetGraceMs = 120;
 constexpr int medDistanceMm = 380;
 constexpr int closeDistanceMm = 240;
 constexpr int finalDistanceMm = 145;
@@ -26,25 +52,11 @@ constexpr int mediumPower = 90;
 constexpr int closePower = 65;
 constexpr int finalPower = 42;
 constexpr int centerOnlyPower = 65;
+constexpr int reacquisitionPower = 36;
 constexpr double forwardRiseRate = 150.0; // Power units per second.
 constexpr double alignmentSlowdownStartMm = 45.0;
 constexpr double alignmentSlowdownFullMm = 170.0;
 constexpr double maxAlignmentSlowdown = 0.45;
-
-constexpr double kp = 0.12; // Power per mm.  0.095 before
-constexpr double kd = 0.008; // Power per (mm/s).
-constexpr double alignmentDeadbandMm = 30.0; //30
-constexpr double maxErrorMm = 220.0;
-constexpr double errorFilterSeconds = 0.12;
-constexpr double derivativeFilterSeconds = 0.16;
-constexpr double maxDerivativeMmPerSec = 450.0;
-constexpr int steeringDirection = 1; // Flip only the PD contribution.
-constexpr double maxSteering = 20.0; //16 //20
-constexpr double finalMaxSteering = 5.0;
-constexpr double finalPDScale = 0.30;
-constexpr double steeringSlewRate = 75.0; // Power units per second.
-constexpr double headingGain = 0.45;
-constexpr double maxHeadingCorrection = 4.0;
 
 constexpr int liftPower = 127;
 constexpr std::uint32_t clawCloseMs = 275;
@@ -55,6 +67,7 @@ constexpr std::uint32_t telemetryMs = 100;
 constexpr std::uint32_t approachTimeoutMs = 6000;
 
 enum class Mode { Normal, Correction, Recovery, Final, Pickup, Complete, Failed };
+enum class SideEvidence { None, Left, Right, Pair };
 
 const char* modeName(Mode mode) {
     switch (mode) {
@@ -119,13 +132,14 @@ struct AlignmentPD {
     double proportionalPower = 0.0;
     double derivativePower = 0.0;
 
-    void update(double differenceMm, double dt, bool continuous) {
+    void update(double differenceMm, double deadbandMm, double dt, bool continuous) {
         const double previous = error;
         error = filterStep(error, std::clamp(differenceMm, -maxErrorMm, maxErrorMm),
                            dt, errorFilterSeconds);
-        const double effectiveError = deadband(error);
-        // Differentiate the same error used for P, including the deadband.
-        const double slope = std::clamp((effectiveError - deadband(previous)) / dt,
+        const double effectiveError = deadband(error, deadbandMm);
+        // Apply the current deadband to both samples so a change in center
+        // range alone does not produce a derivative kick.
+        const double slope = std::clamp((effectiveError - deadband(previous, deadbandMm)) / dt,
                                         -maxDerivativeMmPerSec, maxDerivativeMmPerSec);
         derivative = hasHistory && continuous ?
                      filterStep(derivative, slope, dt, derivativeFilterSeconds) : 0.0;
@@ -138,11 +152,16 @@ struct AlignmentPD {
         return std::clamp(proportionalPower + derivativePower, -maxSteering, maxSteering);
     }
 
+    void suspend() {
+        derivative = proportionalPower = derivativePower = 0.0;
+        hasHistory = false;
+    }
+
 private:
     bool hasHistory = false;
 
-    static double deadband(double value) {
-        return std::copysign(std::max(0.0, std::abs(value) - alignmentDeadbandMm), value);
+    static double deadband(double value, double deadbandMm) {
+        return std::copysign(std::max(0.0, std::abs(value) - deadbandMm), value);
     }
 };
 
@@ -159,12 +178,9 @@ bool waitForPickup(std::uint32_t durationMs) {
     return !cancelled();
 }
 
-bool validHeading(double heading) {
-    return std::isfinite(heading) && heading != PROS_ERR_F;
-}
 } // namespace
 
-void run(pros::Distance& leftSensor, pros::Distance& rightSensor, pros::Imu& inertial) {
+void run(pros::Distance& leftSensor, pros::Distance& rightSensor) {
     const auto stopDrive = [] { chassis.tank(0, 0, true); };
     Mode mode = Mode::Recovery;
     const auto transition = [&](Mode next, const char* reason) {
@@ -184,20 +200,23 @@ void run(pros::Distance& leftSensor, pros::Distance& rightSensor, pros::Imu& ine
         return;
     }
     stopDrive();
-    if (!validHeading(inertial.get_rotation())) {
-        fail("IMU unavailable");
-        return;
-    }
-
     RangeWindow left, center, right;
     AlignmentPD alignment;
+    double deadbandMm = initialDeadbandMm;
     double steering = 0.0;
     double forward = 0.0;
     int closeSamples = 0;
     int distancePowerCap = maxForward;
     bool finalApproach = false;
-    double finalHeading = 0.0;
+    bool centering = false;
+    int acquiredSamples = 0;
+    SideEvidence previousEvidence = SideEvidence::None;
+    SideEvidence pendingSingleSide = SideEvidence::None;
+    int singleSamples = 0;
+    bool previouslyTowardSide = true;
     const auto start = pros::millis();
+    auto lastTarget = start - targetGraceMs;
+    auto lastCenter = start - targetGraceMs;
     auto lastSample = start - loopMs;
     auto lastTelemetry = start - telemetryMs;
     std::printf("PD stack RECOVERY: acquiring initial sensor confidence\n");
@@ -214,11 +233,6 @@ void run(pros::Distance& leftSensor, pros::Distance& rightSensor, pros::Imu& ine
         left.update(leftSensor, maxSideMm, sideSpreadMm);
         center.update(distanceSensor, maxCenterMm, centerSpreadMm);
         right.update(rightSensor, maxSideMm, sideSpreadMm);
-        const double heading = inertial.get_rotation();
-        if (!validHeading(heading)) {
-            fail("IMU lost");
-            return;
-        }
         if (cancelled()) {
             fail("X cancelled approach");
             return;
@@ -226,82 +240,124 @@ void run(pros::Distance& leftSensor, pros::Distance& rightSensor, pros::Imu& ine
         if (pros::millis() - start >= approachTimeoutMs) break;
 
         const int centerMm = std::max(0, center.median - centerOffsetMm);
+        if (center.ready) {
+            const double farWeight = std::clamp(
+                (centerMm - nearDeadbandDistanceMm) / (farDeadbandDistanceMm - nearDeadbandDistanceMm),
+                0.0, 1.0);
+            deadbandMm = nearDeadbandMm + farWeight * (farDeadbandMm - nearDeadbandMm);
+        }
         const bool rawClose = center.raw > 0 && center.raw <= pickupDistanceMm + centerOffsetMm;
         closeSamples = center.ready && rawClose && centerMm <= pickupDistanceMm ? closeSamples + 1 : 0;
-        const bool leftOnTarget = left.ready && std::abs(left.median - center.median) <= sideTargetToleranceMm;
-        const bool rightOnTarget = right.ready && std::abs(right.median - center.median) <= sideTargetToleranceMm;
-        const bool leftClear = left.clearSamples >= 3;
-        const bool rightClear = right.clearSamples >= 3;
-        const bool usableSides = leftOnTarget && rightOnTarget;
-        // Keep a reduced forward approach if the center and one side still
-        // see the target, or if the target fits between two clear side beams.
-        const bool centerOnly = leftOnTarget || rightOnTarget || (leftClear && rightClear);
-        if (!finalApproach && center.ready && centerMm <= finalDistanceMm) {
-            finalApproach = true;
-            finalHeading = heading;
+        if (center.ready) lastCenter = now;
+        if (!centering) {
+            acquiredSamples = center.ready && centerMm <= centerAcquisitionMm &&
+                              center.raw <= centerAcquisitionMm + centerOffsetMm ? acquiredSamples + 1 : 0;
+            if (acquiredSamples >= centerAcquisitionSamples) {
+                centering = true;
+                std::printf("PD stack PHASE_2: center range confirmed (%d mm)\n", centerMm);
+            }
         }
+        const auto detectsStack = [&](const RangeWindow& side) {
+            return side.ready && (center.ready ? std::abs(side.median - center.median) <= sideTargetToleranceMm :
+                                                side.median <= sideAcquisitionRangeMm);
+        };
+        const bool leftDetects = detectsStack(left);
+        const bool rightDetects = detectsStack(right);
+        const SideEvidence observed = leftDetects && rightDetects ? SideEvidence::Pair :
+                                      leftDetects ? SideEvidence::Left :
+                                      rightDetects ? SideEvidence::Right : SideEvidence::None;
+        const bool singleSide = observed == SideEvidence::Left || observed == SideEvidence::Right;
+        if (!singleSide || observed != pendingSingleSide) singleSamples = 0;
+        pendingSingleSide = observed;
+        if (singleSide) singleSamples = std::min(singleSamples + 1, singleSideSamples);
+        const SideEvidence evidence = singleSide && singleSamples < singleSideSamples ?
+                                      SideEvidence::None : observed;
+        const bool hasTarget = center.ready || observed != SideEvidence::None;
+        if (hasTarget) lastTarget = now;
+        const bool targetGrace = forward > 0.0 && now - lastTarget < targetGraceMs;
+        const bool tooCloseWithoutCenter = !center.ready &&
+                                          ((leftDetects && left.median <= minimumRangeWithoutCenterMm) ||
+                                           (rightDetects && right.median <= minimumRangeWithoutCenterMm));
+        if (center.ready && centerMm <= finalDistanceMm) finalApproach = true;
 
         double pdPower = 0.0;
-        double headingError = 0.0;
-        double headingPower = 0.0;
         int throttle = 0;
         int turn = 0;
-        if (!center.ready || (!finalApproach && !usableSides && !centerOnly) || rawClose) {
+        if (rawClose || tooCloseWithoutCenter || (!hasTarget && !targetGrace)) {
             stopDrive();
             steering = 0.0;
             forward = 0.0;
-            alignment = {};
+            if (!hasTarget && !targetGrace) alignment = {};
+            else alignment.suspend();
+            previousEvidence = SideEvidence::None;
             transition(center.ready && rawClose ? Mode::Final : Mode::Recovery,
-                       !center.ready ? "waiting for reliable center range" :
-                       rawClose ? "confirming pickup range while stopped" : "side readings uncertain");
+                       rawClose ? "confirming pickup range while stopped" :
+                       tooCloseWithoutCenter ? "close side target without a reliable center range" :
+                       "waiting for reliable target readings");
         } else {
-            if (usableSides) {
-                // Positive error means the right beam is closer, so steer clockwise.
-                alignment.update(left.median - right.median, dt, elapsed <= maxDerivativeIntervalMs);
+            const bool towardSide = !centering || (!center.ready && now - lastCenter >= targetGraceMs);
+            if (evidence == SideEvidence::Pair || evidence == SideEvidence::Left || evidence == SideEvidence::Right) {
+                // Positive tank turn drives the left wheels faster. In phase 2
+                // a lone side beam calls for a turn away while the center sees the stack.
+                const double error = evidence == SideEvidence::Pair ? left.median - right.median :
+                                     (evidence == SideEvidence::Right ? 1.0 : -1.0) *
+                                     (towardSide ? singleSideErrorMm : -singleSideErrorMm);
+                alignment.update(error, deadbandMm, dt, evidence == previousEvidence &&
+                                            (evidence == SideEvidence::Pair || towardSide == previouslyTowardSide) &&
+                                            elapsed <= maxDerivativeIntervalMs);
+                pdPower = alignment.output() * (finalApproach ? finalPDScale : 1.0);
             } else {
-                alignment = {};
+                alignment.suspend();
             }
-            if (finalApproach) {
-                headingError = finalHeading - heading;
-                headingPower = std::clamp(headingError * headingGain,
-                                          -maxHeadingCorrection, maxHeadingCorrection);
-            }
-            pdPower = alignment.output() * (finalApproach ? finalPDScale : 1.0);
+            previousEvidence = evidence;
+            previouslyTowardSide = towardSide;
             const double turnCap = finalApproach ? finalMaxSteering : maxSteering;
-            const double requestedSteering = std::clamp(pdPower + headingPower, -turnCap, turnCap);
+            const double requestedSteering = std::clamp(pdPower, -turnCap, turnCap);
             const double steeringStep = steeringSlewRate * dt;
             steering = std::clamp(steering + std::clamp(requestedSteering - steering,
                                                        -steeringStep, steeringStep), -turnCap, turnCap);
 
             const int stagePower = finalApproach ? finalPower : centerMm <= closeDistanceMm ? closePower :
                                    centerMm <= medDistanceMm ? mediumPower : farPower;
-            distancePowerCap = std::min(distancePowerCap, stagePower);
-            const int activePowerCap = !finalApproach && !usableSides ?
-                                       std::min(distancePowerCap, centerOnlyPower) : distancePowerCap;
+            if (center.ready) distancePowerCap = std::min(distancePowerCap, stagePower);
+            const int activePowerCap = !center.ready ? std::min(distancePowerCap, reacquisitionPower) :
+                                       evidence == SideEvidence::Pair || finalApproach ? distancePowerCap :
+                                       std::min(distancePowerCap, centerOnlyPower);
             const double slowdown = std::clamp(
-                (std::abs(alignment.error) - alignmentSlowdownStartMm) /
+                ((evidence == SideEvidence::None ? 0.0 : std::abs(alignment.error)) - alignmentSlowdownStartMm) /
                 (alignmentSlowdownFullMm - alignmentSlowdownStartMm), 0.0, 1.0);
             const double requestedForward = activePowerCap * (1.0 - slowdown * maxAlignmentSlowdown);
             forward = std::min(requestedForward, forward + forwardRiseRate * dt);
             throttle = static_cast<int>(std::lround(forward));
-            turn = std::clamp(static_cast<int>(std::lround(steering)), -throttle, throttle);
+            // Keep the ratio within the cap even when the tank mix reduces
+            // throttle to reserve room below maxForward for steering.
+            const double ratioThrottle = std::min<double>(throttle, maxForward / (1.0 + maxTurnToForwardRatio));
+            const int ratioTurnCap = static_cast<int>(std::floor(ratioThrottle * maxTurnToForwardRatio));
+            turn = std::clamp(static_cast<int>(std::lround(steering)), -ratioTurnCap, ratioTurnCap);
             throttle = std::min(throttle, maxForward - std::abs(turn));
             chassis.tank(throttle + turn, throttle - turn, true);
-            transition(finalApproach ? Mode::Final : slowdown > 0.0 ? Mode::Correction : Mode::Normal,
+            transition(!center.ready ? Mode::Recovery : finalApproach ? Mode::Final :
+                       slowdown > 0.0 ? Mode::Correction : Mode::Normal,
+                       !center.ready ? "reacquiring center at reduced power" :
                        finalApproach ? "center in final range" : slowdown > 0.0 ?
-                       "slowing for filtered alignment error" : usableSides ?
-                       "tracking stack" : "reduced forward power while side pair reacquires");
+                       "slowing for filtered alignment error" : "tracking stack");
         }
 
         if (now - lastTelemetry >= telemetryMs || closeSamples >= pickupSamples) {
             lastTelemetry = now;
-            std::printf("PD stack %s L=%d/%d C=%d/%d R=%d/%d conf=%d/%d/%d "
-                        "error=%+.1f P=%+.2f D=%+.2f PD=%+.2f rate=%+.1f "
-                        "imu=%.1f headingErr=%+.1f headingPower=%+.2f turn=%+d fwd=%d\n",
-                        modeName(mode), left.raw, left.median, center.raw, centerMm, right.raw, right.median,
-                        left.confidence, center.confidence, right.confidence, alignment.error,
+            const auto detection = [](bool detected, const RangeWindow& sensor) {
+                return detected ? "hit" : sensor.clearSamples >= 3 ? "clear" : "unknown";
+            };
+            std::printf("PD stack PHASE_%d %s L=%d/%d C=%d/%d R=%d/%d detect=%s/%s/%s conf=%d/%d/%d "
+                        "error=%+.1f deadband=%.1f P=%+.2f D=%+.2f PD=%+.2f rate=%+.1f "
+                        "turn=%+d fwd=%d\n",
+                        centering ? 2 : 1, modeName(mode), left.raw, left.median, center.raw, centerMm,
+                        right.raw, right.median, detection(leftDetects, left), detection(center.ready, center),
+                        detection(rightDetects, right),
+                        left.confidence, center.confidence, right.confidence,
+                        evidence == SideEvidence::None ? 0.0 : alignment.error, deadbandMm,
                         alignment.proportionalPower, alignment.derivativePower, pdPower,
-                        alignment.derivative, heading, headingError, headingPower, turn, throttle);
+                        alignment.derivative, turn, throttle);
         }
         if (closeSamples >= pickupSamples) {
             stopDrive();
