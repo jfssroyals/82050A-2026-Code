@@ -968,10 +968,15 @@ void testSmartStackPickup() {
 }
 
 namespace pdStackPickup {
+bool runScenarioTests();
 void run(pros::Distance& leftSensor, pros::Distance& rightSensor);
 }
 
 void testPDStackPickup() {
+    if (!pdStackPickup::runScenarioTests()) {
+        std::printf("Stack simulator failed; robot approach was not started\n");
+        return;
+    }
     pdStackPickup::run(leftClawDistance, rightClawDistance);
 }
 
