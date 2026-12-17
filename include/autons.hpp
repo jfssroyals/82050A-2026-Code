@@ -35,7 +35,9 @@ bool turnToStack(StackSearchDirection direction, double heading, double headingT
 bool alignByClawDistance();
 void toggleDriveSequence();
 void autonskills();
-
+void fast_near_goal();
+void pickupTask();
+void fast_far_goal();
 // Nonblocking driver-control interface to the same pickup sequence.
 void start_intake_pick_up();
 void update_intake_pick_up();

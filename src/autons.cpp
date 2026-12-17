@@ -527,7 +527,7 @@ void update_intake_pick_up(std::uint32_t detectionHoldMs, bool latchDetection) {
 }
 
 void update_intake_pick_up() {
-    update_intake_pick_up(2001U, false);
+    update_intake_pick_up(688U, false);
 }
 
 void match_load_ready() {
@@ -957,6 +957,54 @@ void twoStack() {
     lift.manual(0);
     claw.open();
     pros::delay(500);
+}
+// -----------------
+void pickupTask() {
+    while (intake_pick_up_active()) {
+        update_intake_pick_up();
+        pros::delay(10);
+    }
+}
+
+void fast_near_goal(){
+    chassis.setPose(0,0,0);
+    start_intake_pick_up();
+    while (intakePickupStep == 1) {
+        update_intake_pick_up();
+        pros::delay(10);
+    }
+
+    pros::Task pickup(pickupTask);
+
+    chassis.moveToPoint(0, 8.8, 1000, {.minSpeed = 80, .earlyExitRange = 1.5});
+
+    chassis.waitUntilDone();
+
+    chassis.swingToHeading(-90, DriveSide::LEFT, 1000, {.minSpeed = 70, .earlyExitRange = 4});
+    chassis.waitUntilDone();
+    auto swingPose = chassis.getPose();
+
+    chassis.moveToPoint(-26, chassis.getPose().y, 1000);
+    pickup.join();
+
+    pros::delay(500);
+    chassis.moveToPose(swingPose.x, swingPose.y, swingPose.theta, 1500, {.forwards = false, .minSpeed = 70, .earlyExitRange = 1.5 });
+    chassis.waitUntilDone();
+    chassis.swingToHeading(0, DriveSide::LEFT, 1000, {.minSpeed = 70, .earlyExitRange = 4});
+    chassis.waitUntilDone();
+
+    chassis.arcade(-40, 0);
+    pros::delay(300);
+    chassis.arcade(0, 0);
+
+
+}
+
+void fast_far_goal(){
+    chassis.setPose(0, 0, 0);
+    chassis.moveToPoint(0, 7, 1000, {.minSpeed = 60, .earlyExitRange = 1});
+    chassis.turnToHeading(-20, 1000, {.minSpeed = 40, .earlyExitRange = 3});
+    chassis.moveToPose(-12, 28.8, 0, 5000, {.lead = 0.4});
 }
 
 //---------------------------------------------------------------------------------//

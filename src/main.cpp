@@ -362,16 +362,16 @@ void initialize() {
 
     // lift.reset();
 
-    claw.open();
+    // claw.open();
 
-    pros::delay(1000);
+    // pros::delay(1000);
 
-    claw.close();
+    // claw.close();
 
-    pros::delay(200);
+    // pros::delay(200);
 
-    lift.foldInSize(wrist);
-    chassis.setPose(0, 0, 0);
+    // lift.foldInSize(wrist);
+    // chassis.setPose(0, 0, 0);
 
     // ==========================================
     // 4. AUTONOMOUS SELECTOR AND TELEMETRY
@@ -467,6 +467,23 @@ void opcontrol() {
 
     
     while (true) {
+
+        // Practice only. Pause driver commands until skills finishes.
+        if (controller.get_digital_new_press(pros::E_CONTROLLER_DIGITAL_UP) == 1 &&
+            !pros::competition::is_connected() && !drivetrainLocked) {
+            leftMotors.brake();
+            rightMotors.brake();
+            cancel_intake_pick_up();
+            intake.stop();
+            lift.stop();
+            sideToggleState = SideToggleState::Idle;
+            autoGrabState = AutoGrabState::DISARMED;
+
+            fast_far_goal();
+            chassis.waitUntilDone();
+            controller.rumble("..");
+            continue;
+        }
 
         if (controller.get_digital_new_press(pros::E_CONTROLLER_DIGITAL_LEFT)) {
             drivetrainLocked = !drivetrainLocked;
