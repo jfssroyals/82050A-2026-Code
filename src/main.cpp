@@ -24,7 +24,9 @@ Wrist wrist('A');
 
 AutonSelector selector;
 
-Lift lift(-9, 2, 10);
+// Temporary auxiliary motor on port 10.
+Lift lift(-9, 2);
+pros::Motor auxiliaryMotor(10);
 
 Intake intake(1);
 
@@ -169,7 +171,6 @@ void telemetryTask() {
 
             const lemlib::Pose pose = chassis.getPose();
 
-            const double liftAngle = lift.getAngle();
 
             const int distance = distanceSensor.get_distance();
 
@@ -226,10 +227,9 @@ void telemetryTask() {
             char line1[40];
             char line2[32];
             char line3[32];
-            char line4[32];
+            char line4[40];
             char line5[40];
             char line6[40];
-            char line7[40];
             char sideDistanceLine[32];
             char opticalLine[40];
             const double opticalHue = sideToggleOptical.get_hue();
@@ -257,18 +257,12 @@ void telemetryTask() {
 
             std::snprintf(
                 line3, sizeof(line3),
-                "LIFT: %.1f",
-                liftAngle
-            );
-
-            std::snprintf(
-                line4, sizeof(line4),
                 "DIST: %d MM",
                 distance
             );
 
             std::snprintf(
-                line5, sizeof(line5),
+                line4, sizeof(line4),
                 "H-ENC: %ld",
                 static_cast<long>(horizontalPosition)
             );
@@ -276,21 +270,21 @@ void telemetryTask() {
             if (objectDistance == PROS_ERR) {
 
                 std::snprintf(
-                    line6, sizeof(line6),
+                    line5, sizeof(line5),
                     "OBJECT SENSOR: ERROR"
                 );
 
             } else {
 
                 std::snprintf(
-                    line6, sizeof(line6),
+                    line5, sizeof(line5),
                     "OBJECT DIST: %d MM",
                     objectDistance
                 );
             }
 
             std::snprintf(
-                line7, sizeof(line7),
+                line6, sizeof(line6),
                 "STATUS: %s",
                 objectStatus
             );
@@ -318,7 +312,7 @@ void telemetryTask() {
             );
 
             const char* const rows[] = {
-                opticalLine, line1, line2, sideDistanceLine, line3, line4, line5, line6, line7
+                opticalLine, line1, line2, sideDistanceLine, line3, line4, line5, line6
             };
             const int rowHeight = (ui::height() - 65) / (sizeof(rows) / sizeof(rows[0]));
             int rowY = 65;
@@ -354,13 +348,9 @@ void initialize() {
 
     chassis.calibrate();
 
-    // lift.rotationSensor.reset_position();
-
     // ==========================================
     // 3. MECHANISM INITIALIZATION
     // ==========================================
-
-    // lift.reset();
 
     // claw.open();
 
@@ -397,6 +387,7 @@ void initialize() {
 void competition_initialize() {}
 
 void disabled() {
+    auxiliaryMotor.move(0);
     cancel_intake_pick_up();
     selector.clearConfirmation();
     selector.render();
@@ -404,6 +395,7 @@ void disabled() {
 
 
 void autonomous() {
+    auxiliaryMotor.move(0);
 
     const int selectedId = selector.getConfirmedAuton();
 
@@ -473,6 +465,7 @@ void opcontrol() {
             !pros::competition::is_connected() && !drivetrainLocked) {
             leftMotors.brake();
             rightMotors.brake();
+            auxiliaryMotor.move(0);
             cancel_intake_pick_up();
             intake.stop();
             lift.stop();
@@ -484,6 +477,10 @@ void opcontrol() {
             controller.rumble("..");
             continue;
         }
+
+        const bool forward = controller.get_digital(pros::E_CONTROLLER_DIGITAL_DOWN) == 1;
+        const bool reverse = controller.get_digital(pros::E_CONTROLLER_DIGITAL_Y) == 1;
+        auxiliaryMotor.move(forward == reverse ? 0 : (forward ? 127 : -127));
 
         if (controller.get_digital_new_press(pros::E_CONTROLLER_DIGITAL_LEFT)) {
             drivetrainLocked = !drivetrainLocked;
@@ -683,13 +680,7 @@ void opcontrol() {
         }
 
         else if (!intake_pick_up_active()) {
-
-            if (lift.isAuto()) {
-                lift.update();
-            }
-            else {
-                lift.stop();
-            }
+            lift.stop();
         }
 
 

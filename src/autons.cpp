@@ -492,8 +492,7 @@ void update_intake_pick_up(std::uint32_t detectionHoldMs, bool latchDetection) {
             }
             if (now - intakePickupStepStartedMs >= detectionHoldMs) {
                 intake.stop();
-                lift.cancelAuto();
-                lift.manual(-100); // Match the lift controller's minimum downward output.
+                lift.manual(-100);
                 intakePickupStep = 5;
                 intakePickupStepStartedMs = now;
             }
@@ -538,11 +537,6 @@ void match_load_ready() {
     lift.stop();
     wrist.moveDOWN();
     claw.open();
-    lift.moveToMatchloadHeight(11.0);
-    while (lift.isAuto()) {
-        lift.update();
-        pros::delay(5);
-    }
 }
 void toggleDriveSequence() {
     // Backward: 920 ms total, slowing down before reversing.
