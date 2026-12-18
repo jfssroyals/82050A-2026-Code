@@ -205,6 +205,10 @@ namespace {
 int intakePickupStep = 0; // 0 idle, 1 detecting, 2 gripping, 3 raising, 4 flipping, 5 lowering, 6 settling.
 bool intakePickupTracking = false;
 std::uint32_t intakePickupStepStartedMs = 0;
+int intakePickupStage = 2;
+constexpr std::uint32_t stageRaiseMs[] = {
+    175, 400, 650, 950
+};
 void update_intake_pick_up(std::uint32_t detectionHoldMs, bool latchDetection);
 void liftToStage(int stage);
 
@@ -499,26 +503,37 @@ void update_intake_pick_up(std::uint32_t detectionHoldMs, bool latchDetection) {
         } else {
             intakePickupTracking = false;
         }
-    } else if (intakePickupStep == 5 && now - intakePickupStepStartedMs >= 750U) {
+
+    } else if (intakePickupStep == 5 && now - intakePickupStepStartedMs >= 600U) {
         lift.stop();
         intakePickupStep = 6;
         intakePickupStepStartedMs = now;
-    } else if (intakePickupStep == 6 && now - intakePickupStepStartedMs >= 150U) {
+
+    } else if (intakePickupStep == 6 && now - intakePickupStepStartedMs >= 20U) {
         claw.close();
         intakePickupStep = 2;
         intakePickupStepStartedMs = now;
     // Allow the pneumatic claw to finish closing before raising the lift.
-    } else if (intakePickupStep == 2 && now - intakePickupStepStartedMs >= 300U) {
+
+    } else if (intakePickupStep == 2 && now - intakePickupStepStartedMs >= 120U) {
         lift.getMotorGroup().set_brake_mode_all(pros::E_MOTOR_BRAKE_HOLD);
-        lift.manual(180);
+        lift.manual(100);
         intakePickupStep = 3;
         intakePickupStepStartedMs = now;
-    } else if (intakePickupStep == 3 && now - intakePickupStepStartedMs >= 200U) {
-        wrist.moveUP();
-        intakePickupStep = 4;
-        intakePickupStepStartedMs = now;
-    } else if (intakePickupStep == 4 && now - intakePickupStepStartedMs >= 300U) {
-        lift.stop();
+
+    } else if (intakePickupStep == 3) {
+        const auto elapsed = now - intakePickupStepStartedMs;
+        const auto raiseTime = stageRaiseMs[intakePickupStage - 1];
+        
+        if (elapsed >= raiseTime){
+            lift.stop();
+            wrist.moveUP();
+
+            intakePickupStep = 4;
+            intakePickupStepStartedMs = now;
+        }
+
+    } else if (intakePickupStep == 4 && now - intakePickupStepStartedMs >= 250U) {
         intakePickupStep = 0;
     }
 }
@@ -539,43 +554,53 @@ void match_load_ready() {
     claw.open();
 }
 void toggleDriveSequence() {
+    chassis.moveToPoint(0, -7, 1000);
+    chassis.waitUntilDone();
+    chassis.turnToHeading(-50, 1000);
+    chassis.waitUntilDone();
+    chassis.moveToPoint(37, -44, 1000, {.forwards = false});
+    chassis.waitUntilDone();
+    chassis.turnToHeading(0, 1000);
+    chassis.waitUntilDone();
+    chassis.moveToPose(-1, -67, 90, 2000, {.forwards = false, .lead = 0.5});
+    chassis.waitUntilDone();
     // Backward: 920 ms total, slowing down before reversing.
-    chassis.arcade(-127, 0);
-    pros::delay(670);
-    chassis.arcade(-100, 0);
-    pros::delay(50);
-    chassis.arcade(-75, 0);
-    pros::delay(50);
-    chassis.arcade(-50, 0);
-    pros::delay(50);
-    chassis.arcade(-25, 0);
-    pros::delay(50);
-    chassis.arcade(0, 0);
-    pros::delay(50);
+    // chassis.arcade(-127, 0);
+    // pros::delay(670);
+    // chassis.arcade(-100, 0);
+    // pros::delay(50);
+    // chassis.arcade(-75, 0);
+    // pros::delay(50);
+    // chassis.arcade(-50, 0);
+    // pros::delay(50);
+    // chassis.arcade(-25, 0);
+    // pros::delay(50);
+    // chassis.arcade(0, 0);
+    // pros::delay(50);
 
-    // Forward: 300 ms total.
-    chassis.arcade(100, 0);
-    pros::delay(100);
-    chassis.arcade(75, 0);
-    pros::delay(50);
-    chassis.arcade(50, 0);
-    pros::delay(50);
-    chassis.arcade(25, 0);
-    pros::delay(50);
-    chassis.arcade(0, 0);
-    pros::delay(50);
+    // // Forward: 300 ms total.
+    // chassis.arcade(100, 0);
+    // pros::delay(100);
+    // chassis.arcade(75, 0);
+    // pros::delay(50);
+    // chassis.arcade(50, 0);
+    // pros::delay(50);
+    // chassis.arcade(25, 0);
+    // pros::delay(50);
+    // chassis.arcade(0, 0);
+    // pros::delay(50);
 
-    // Backward: 500 ms total.
-    chassis.arcade(-100, 0);
-    pros::delay(300);
-    chassis.arcade(-75, 0);
-    pros::delay(50);
-    chassis.arcade(-50, 0);
-    pros::delay(50);
-    chassis.arcade(-25, 0);
-    pros::delay(50);
-    chassis.arcade(0, 0);
-    pros::delay(50);
+    // // Backward: 500 ms total.
+    // chassis.arcade(-100, 0);
+    // pros::delay(300);
+    // chassis.arcade(-75, 0);
+    // pros::delay(50);
+    // chassis.arcade(-50, 0);
+    // pros::delay(50);
+    // chassis.arcade(-25, 0);
+    // pros::delay(50);
+    // chassis.arcade(0, 0);
+    // pros::delay(50);
 
     // // Forward: 300 ms total, slowing to a final stop.
     // chassis.arcade(100, 0);
@@ -959,10 +984,14 @@ void pickupTask() {
         pros::delay(10);
     }
 }
-
+void lowerLiftForNearGoal() {
+    lift.manual(-100);
+    pros::delay(600);
+    lift.stop();
+}
 void fast_near_goal(){
     chassis.setPose(0,0,0);
-    start_intake_pick_up();
+    start_intake_pick_up(4);
     while (intakePickupStep == 1) {
         update_intake_pick_up();
         pros::delay(10);
@@ -980,25 +1009,52 @@ void fast_near_goal(){
 
     chassis.moveToPoint(-26, chassis.getPose().y, 1000);
     pickup.join();
-
-    pros::delay(500);
-    chassis.moveToPose(swingPose.x, swingPose.y, swingPose.theta, 1500, {.forwards = false, .minSpeed = 70, .earlyExitRange = 1.5 });
     chassis.waitUntilDone();
-    chassis.swingToHeading(0, DriveSide::LEFT, 1000, {.minSpeed = 70, .earlyExitRange = 4});
-    chassis.waitUntilDone();
-
-    chassis.arcade(-40, 0);
+    chassis.arcade(100, 0);
     pros::delay(300);
     chassis.arcade(0, 0);
+    pros::Task liftDownTask(lowerLiftForNearGoal);
 
+    chassis.waitUntilDone();
+    chassis.moveToPoint(-7.5, chassis.getPose().y, 1000, {.forwards = false});
+    chassis.waitUntilDone();
+    liftDownTask.join();
+    chassis.swingToHeading(0, DriveSide::LEFT, 1000);
+    chassis.waitUntilDone();
+    chassis.arcade(-100, 0);
+    pros::delay(300);
+    chassis.arcade(0, 0);
 
 }
 
 void fast_far_goal(){
+
+    start_intake_pick_up(3);
+    while (intakePickupStep == 1) {
+        update_intake_pick_up();
+        pros::delay(10);
+    }
+    pros::Task pickup(pickupTask);
+
     chassis.setPose(0, 0, 0);
-    chassis.moveToPoint(0, 7, 1000, {.minSpeed = 60, .earlyExitRange = 1});
-    chassis.turnToHeading(-20, 1000, {.minSpeed = 40, .earlyExitRange = 3});
-    chassis.moveToPose(-12, 28.8, 0, 5000, {.lead = 0.4});
+    chassis.moveToPoint(0, 25.5, 1000, {.minSpeed = 80, .earlyExitRange = 1.5});
+    chassis.waitUntilDone();
+    chassis.turnToHeading(-51.18, 1000, {.minSpeed = 70, .earlyExitRange = 1.5});
+    chassis.waitUntilDone();
+    pickup.join();
+    chassis.arcade(100, 0);
+    pros::delay(300);
+    chassis.arcade(0, 0);
+    pros::delay(300);
+    chassis.moveToPoint(0.5, 29, 1000, {.forwards = false});
+    chassis.waitUntilDone();
+    chassis.turnToHeading(0, 1000);
+    chassis.waitUntilDone();
+    chassis.arcade(-100, 0);
+    pros::delay(500);
+    chassis.arcade(0, 0);
+
+
 }
 
 //---------------------------------------------------------------------------------//
@@ -1037,10 +1093,15 @@ void auto_Side_Toggle(AllianceColor targetColor) {
     intake.stop();
 }
 
-void start_intake_pick_up() {
+void start_intake_pick_up(int stage) {
     if (intake_pick_up_active()) return;
+
+    intakePickupStage = std::clamp(stage, 1, 4);
+
     claw.open();
+    wrist.moveDOWN();
     intake.spinInward();
+
     intakePickupTracking = false;
     intakePickupStep = 1;
 }

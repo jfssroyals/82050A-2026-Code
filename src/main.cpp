@@ -478,9 +478,12 @@ void opcontrol() {
             continue;
         }
 
+
+        // To Test Cacade
         const bool forward = controller.get_digital(pros::E_CONTROLLER_DIGITAL_DOWN) == 1;
         const bool reverse = controller.get_digital(pros::E_CONTROLLER_DIGITAL_Y) == 1;
         auxiliaryMotor.move(forward == reverse ? 0 : (forward ? 127 : -127));
+        // To Test Cascade
 
         if (controller.get_digital_new_press(pros::E_CONTROLLER_DIGITAL_LEFT)) {
             drivetrainLocked = !drivetrainLocked;
