@@ -5,25 +5,25 @@ namespace constants {
     constexpr int objectDetectionMaxMm = 115;
 
     // linear controller
-    constexpr float linear_kP = 10;
+    constexpr float linear_kP = 8.5;
     constexpr float linear_kI = 0;
-    constexpr float linear_kD = 47; //60
+    constexpr float linear_kD = 48; //60
     constexpr float linear_antiWindup = 3;
     constexpr float linear_smallError = 1;
     constexpr int linear_smallTimeout = 100;
     constexpr float linear_largeError = 3;
     constexpr int linear_largeTimeout = 500;
-    constexpr float linear_slew = 20;
+    constexpr float linear_slew = 7.5;
 
     // angular controller
-    constexpr float angular_kP = 5; //2, but slower
+    constexpr float angular_kP = 3; //2, but slower
     constexpr float angular_kI = 0;
-    constexpr float angular_kD = 45; // 10, but slower
-    constexpr float angular_antiWindup = 3;
-    constexpr float angular_smallError = 1;
-    constexpr int angular_smallTimeout = 100;
-    constexpr float angular_largeError = 3;
-    constexpr int angular_largeTimeout = 500;
+    constexpr float angular_kD = 25; // 14.88 but slower
+    constexpr float angular_antiWindup = 3;//3
+    constexpr float angular_smallError = 0;//0
+    constexpr int angular_smallTimeout = 100; //100
+    constexpr float angular_largeError = 3; //3
+    constexpr int angular_largeTimeout = 500; //500
     constexpr float angular_slew = 0;
 
    // ---------------------------------------------------------

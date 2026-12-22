@@ -39,6 +39,7 @@ void fast_near_goal();
 void pickupTask();
 void fast_far_goal();
 void start_intake_pick_up(int stage = 2);
+void test_PID();
 // Nonblocking driver-control interface to the same pickup sequence.
 void update_intake_pick_up();
 void cancel_intake_pick_up();

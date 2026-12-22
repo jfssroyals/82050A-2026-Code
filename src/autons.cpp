@@ -991,13 +991,13 @@ void lowerLiftForNearGoal() {
 }
 void fast_near_goal(){
     chassis.setPose(0,0,0);
-    start_intake_pick_up(4);
-    while (intakePickupStep == 1) {
-        update_intake_pick_up();
-        pros::delay(10);
-    }
+    // start_intake_pick_up(4);
+    // while (intakePickupStep == 1) {
+    //     update_intake_pick_up();
+    //     pros::delay(10);
+    // }
 
-    pros::Task pickup(pickupTask);
+    // pros::Task pickup(pickupTask);
 
     chassis.moveToPoint(0, 8.8, 1000, {.minSpeed = 80, .earlyExitRange = 1.5});
 
@@ -1008,7 +1008,7 @@ void fast_near_goal(){
     auto swingPose = chassis.getPose();
 
     chassis.moveToPoint(-26, chassis.getPose().y, 1000);
-    pickup.join();
+    // pickup.join();
     chassis.waitUntilDone();
     chassis.arcade(100, 0);
     pros::delay(300);
@@ -1016,45 +1016,65 @@ void fast_near_goal(){
     pros::Task liftDownTask(lowerLiftForNearGoal);
 
     chassis.waitUntilDone();
-    chassis.moveToPoint(-7.5, chassis.getPose().y, 1000, {.forwards = false});
+    chassis.moveToPoint(-6, chassis.getPose().y, 1000, {.forwards = false});
     chassis.waitUntilDone();
     liftDownTask.join();
     chassis.swingToHeading(0, DriveSide::LEFT, 1000);
     chassis.waitUntilDone();
     chassis.arcade(-100, 0);
-    pros::delay(300);
+    pros::delay(425);
     chassis.arcade(0, 0);
 
 }
 
 void fast_far_goal(){
 
-    start_intake_pick_up(3);
-    while (intakePickupStep == 1) {
-        update_intake_pick_up();
-        pros::delay(10);
-    }
-    pros::Task pickup(pickupTask);
+    // start_intake_pick_up(3);
+    // while (intakePickupStep == 1) {
+    //     update_intake_pick_up();
+    //     pros::delay(10);
+    // }
+    // pros::Task pickup(pickupTask);
 
     chassis.setPose(0, 0, 0);
     chassis.moveToPoint(0, 25.5, 1000, {.minSpeed = 80, .earlyExitRange = 1.5});
     chassis.waitUntilDone();
     chassis.turnToHeading(-51.18, 1000, {.minSpeed = 70, .earlyExitRange = 1.5});
     chassis.waitUntilDone();
-    pickup.join();
+    // pickup.join();
     chassis.arcade(100, 0);
     pros::delay(300);
     chassis.arcade(0, 0);
     pros::delay(300);
-    chassis.moveToPoint(0.5, 29, 1000, {.forwards = false});
+    chassis.moveToPoint(0.5, 286, 1000, {.forwards = false}); //29
     chassis.waitUntilDone();
     chassis.turnToHeading(0, 1000);
     chassis.waitUntilDone();
     chassis.arcade(-100, 0);
     pros::delay(500);
+    chassis.arcade(-75, 0);
+    pros::delay(400);
     chassis.arcade(0, 0);
 
 
+}
+
+void test_PID(){
+    // chassis.setPose(0, 0, 0);
+    // chassis.turnToHeading(15, 3000);
+    // pros::delay(3000);
+    // chassis.setPose(0, 0, 0);
+    // chassis.turnToHeading(45, 3000);
+    // pros::delay(3000);
+    chassis.setPose(0, 0, 0);
+    chassis.turnToHeading(25, 3000);
+    // pros::delay(3000);
+    // chassis.setPose(0, 0, 0);
+    // chassis.turnToHeading(135, 3000);
+    // pros::delay(3000);
+
+
+   // chassis.moveToPoint(0, 24, 3000);
 }
 
 //---------------------------------------------------------------------------------//

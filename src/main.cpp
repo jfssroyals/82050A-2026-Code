@@ -58,26 +58,26 @@ constexpr std::uint32_t objectDetectionTimeMs = 1000;
 
 
 // drivetrain motors
-pros::MotorGroup leftMotors({-13, -11, -14});
-pros::MotorGroup rightMotors({16, 12, 15});
+pros::MotorGroup leftMotors({-16, -19, -18});
+pros::MotorGroup rightMotors({17, 15, 20});
 
 
 // sensors
-pros::Imu imu(17);
+pros::Imu imu(12);
 
-pros::Rotation horizontalEnc(-18);
-pros::Rotation verticalEnc(19);
+pros::Rotation horizontalEnc(13);
+pros::Rotation verticalEnc(14);
 
 
 lemlib::TrackingWheel horizontal(
     &horizontalEnc,
-    lemlib::Omniwheel::NEW_2,
+    2.0f,
     -0.6//-0.194
 );
 
 lemlib::TrackingWheel vertical(
     &verticalEnc,
-    lemlib::Omniwheel::NEW_2,
+    2.0f,
     1.25
 );
 
@@ -473,6 +473,8 @@ void opcontrol() {
             autoGrabState = AutoGrabState::DISARMED;
 
             fast_far_goal();
+            //fast_far_goal();
+            //test_PID();
             chassis.waitUntilDone();
             controller.rumble("..");
             continue;
