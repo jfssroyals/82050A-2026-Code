@@ -472,8 +472,7 @@ void opcontrol() {
             sideToggleState = SideToggleState::Idle;
             autoGrabState = AutoGrabState::DISARMED;
 
-            fast_far_goal();
-            //fast_far_goal();
+            autonskills2();
             //test_PID();
             chassis.waitUntilDone();
             controller.rumble("..");
