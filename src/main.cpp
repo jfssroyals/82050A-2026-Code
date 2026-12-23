@@ -32,7 +32,7 @@ Intake intake(1);
 
 pros::Distance distanceSensor(7);
 pros::Distance objectSensor(4);
-pros::Distance sideDistanceSensor(20);
+pros::Distance sideDistanceSensor(11);
 pros::Optical sideToggleOptical(8);
 
 namespace {
@@ -447,7 +447,7 @@ void opcontrol() {
     lift.getMotorGroup().set_brake_mode_all(pros::E_MOTOR_BRAKE_HOLD);
 
     bool drivetrainLocked = false;
-    chassis.setBrakeMode(pros::E_MOTOR_BRAKE_BRAKE);
+    chassis.setBrakeMode(pros::E_MOTOR_BRAKE_COAST);
 
     enum class SideToggleState { Idle, Rotating, Reversing };
     bool automaticSideToggleEnabled = false;
@@ -460,7 +460,7 @@ void opcontrol() {
     
     while (true) {
 
-        // Practice only. Pause driver commands until skills finishes.
+        // Up tests reverse right-wall following off the competition field.
         if (controller.get_digital_new_press(pros::E_CONTROLLER_DIGITAL_UP) == 1 &&
             !pros::competition::is_connected() && !drivetrainLocked) {
             leftMotors.brake();
@@ -472,9 +472,7 @@ void opcontrol() {
             sideToggleState = SideToggleState::Idle;
             autoGrabState = AutoGrabState::DISARMED;
 
-            autonskills2();
-            //test_PID();
-            chassis.waitUntilDone();
+            followRightWall({.inches = 20, .gapMm = 108, .reverse = true});
             controller.rumble("..");
             continue;
         }
@@ -489,7 +487,7 @@ void opcontrol() {
         if (controller.get_digital_new_press(pros::E_CONTROLLER_DIGITAL_LEFT)) {
             drivetrainLocked = !drivetrainLocked;
             const auto brakeMode = drivetrainLocked ? pros::E_MOTOR_BRAKE_HOLD
-                                                    : pros::E_MOTOR_BRAKE_BRAKE;
+                                                    : pros::E_MOTOR_BRAKE_COAST;
             chassis.setBrakeMode(brakeMode);
             if (drivetrainLocked) {
                 // Command each drive motor to stay at its current encoder position.
@@ -520,7 +518,7 @@ void opcontrol() {
 
 
         // =========================================
-        // A = sensor-triggered intake pickup
+        // B = sensor-triggered intake pickup
         // =========================================
 
         if (controller.get_digital_new_press(

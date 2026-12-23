@@ -1030,6 +1030,16 @@ void fast_near_goal(){
     // pros::delay(425);
     // chassis.arcade(0, 0);
 
+    // Added to the skills route:
+
+    // chassis.turnToHeading(180, 4000);
+    // chassis.waitUntilDone();
+    // chassis.arcade(100, 0);
+    // pros::delay(400);
+    // chassis.arcade(0, 0);
+    // pros::delay(350);
+
+
 }
 
 void fast_far_goal(){
@@ -1066,58 +1076,66 @@ void fast_far_goal(){
     // Pickup Single Pin
 
     // coming back to get single pin
-    chassis.moveToPoint(-0.5, chassis.getPose().y, 1000, {.forwards = false});
-    chassis.waitUntilDone();
-    // liftDownTask.join();
-    //chassis.swingToHeading(0, DriveSide::RIGHT, 1000);
-    chassis.turnToHeading(180, 4000);
-    chassis.waitUntilDone();
-    chassis.arcade(100, 0);
-    pros::delay(400);
-    chassis.arcade(0, 0);
-    pros::delay(350);
+    // chassis.moveToPoint(-0.5, chassis.getPose().y, 1000, {.forwards = false});
+    // chassis.waitUntilDone();
+    // // liftDownTask.join();
+    // //chassis.swingToHeading(0, DriveSide::RIGHT, 1000);
+    // chassis.turnToHeading(180, 4000);
+    // chassis.waitUntilDone();
+    // chassis.arcade(100, 0);
+    // pros::delay(400);
+    // chassis.arcade(0, 0);
+    // pros::delay(350);
 
 
-    // Go backwards and turn to face the goal, also lift the lift a little more
-    chassis.moveToPoint(1, 22, 3000, {.forwards = false, .maxSpeed = 80});
-    chassis.waitUntilDone();
+    // // Go backwards and turn to face the goal, also lift the lift a little more
+    // chassis.moveToPoint(1, 22, 3000, {.forwards = false, .maxSpeed = 80});
+    // chassis.waitUntilDone();
 
-    chassis.turnToHeading(-25, 2000);
-    // lift.manual(100);
-    pros::delay(300);
-    // lift.stop();
-    chassis.waitUntilDone();
-    return;
+    // chassis.turnToHeading(-25, 2000);
+    // // lift.manual(100);
+    // pros::delay(300);
+    // // lift.stop();
+    // chassis.waitUntilDone();
     // Drive into far goal and score single pin
-    chassis.arcade(100, 0);
-    pros::delay(700);
-    chassis.arcade(40, 0);
-    pros::delay(700);
-    chassis.arcade(0, 0);
-    pros::delay(200);
-    chassis.moveToPoint(0.5, 29, 1000, {.forwards = false, .minSpeed = 40, .earlyExitRange = 0.5}); //29
-    chassis.waitUntilDone();
-    chassis.turnToHeading(0, 1000);
-    chassis.waitUntilDone();
-    chassis.arcade(-100, 0);
-    pros::delay(925);
-    chassis.arcade(0, 0);
-    pros::delay(300);
+    // chassis.arcade(100, 0);
+    // pros::delay(700);
+    // chassis.arcade(40, 0);
+    // pros::delay(700);
+    // chassis.arcade(0, 0);
+    // pros::delay(200);
+    // chassis.moveToPoint(0.5, 29, 1000, {.forwards = false, .minSpeed = 40, .earlyExitRange = 0.5}); //29
+    // chassis.waitUntilDone();
+    // chassis.turnToHeading(0, 1000);
+    // chassis.waitUntilDone();
+    // chassis.arcade(-100, 0);
+    // pros::delay(925);
+    // chassis.arcade(0, 0);
+    // pros::delay(300);
 
 
     // runs the far goal auton after scoring the single pin
     chassis.moveToPoint(0, 25.5, 1000, {.minSpeed = 60, .earlyExitRange = 1.5}); // minspeed 80 before
     chassis.waitUntilDone();
-    chassis.turnToHeading(-51.18, 1000, {.minSpeed = 70, .earlyExitRange = 1.5});
+    chassis.turnToHeading(-42.18, 1000, {.minSpeed = 70, .earlyExitRange = 1.5});
     chassis.waitUntilDone();
     // pickup.join();
     chassis.arcade(100, 0);
-    pros::delay(325); //300
+    pros::delay(400); //300
     chassis.arcade(0, 0);
     pros::delay(600);
-    chassis.moveToPoint(0.5, 29, 1000, {.forwards = false, .minSpeed = 40, .earlyExitRange = 0.5}); //29
+    // chassis.arcade(-100, 0);
+    // pros::delay(100);
+    // chassis.arcade(0,0);
+    chassis.moveToPose(0.5, 2.5, 0, 2000, {.forwards = false, .lead = 0.2});
     chassis.waitUntilDone();
-    chassis.turnToHeading(0, 1000);
+    chassis.arcade(-100, 0);
+    pros::delay(400);
+    chassis.arcade(0, 0);
+    // chassis.moveToPoint(0.5, 29, 1000, {.forwards = false, .minSpeed = 40, .earlyExitRange = 0.5}); //29
+    // chassis.waitUntilDone();
+    // chassis.turnToHeading(0, 1000);
+    return;
     chassis.waitUntilDone();
     chassis.arcade(-100, 0);
     pros::delay(925);
@@ -1126,23 +1144,101 @@ void fast_far_goal(){
 
 }
 
-void test_PID(){
-    // chassis.setPose(0, 0, 0);
-    // chassis.turnToHeading(15, 3000);
-    // pros::delay(3000);
-    // chassis.setPose(0, 0, 0);
-    // chassis.turnToHeading(45, 3000);
-    // pros::delay(3000);
-    chassis.setPose(0, 0, 0);
-    chassis.turnToHeading(25, 3000);
-    // pros::delay(3000);
-    // chassis.setPose(0, 0, 0);
-    // chassis.turnToHeading(135, 3000);
-    // pros::delay(3000);
+bool followRightWall(WallFollow options) {
+    const int direction = options.reverse ? -1 : 1;
+    const auto start = chassis.getPose();
+    // LemLib measures clockwise from +Y. Ignore sideways drift when counting inches.
+    const float radians = lemlib::degToRad(start.theta);
+    const float forwardX = std::sin(radians);
+    const float forwardY = std::cos(radians);
+    while (true) {
+        const auto pose = chassis.getPose();
+        const float alongWall = (pose.x - start.x) * forwardX + (pose.y - start.y) * forwardY;
+        const float remaining = options.inches - direction * alongWall;
+        const int gap = sideDistanceSensor.get();
+        const float headingError = std::remainder(start.theta - pose.theta, 360.0f);
+        if (!isValidSideDistance(gap) || std::abs(gap - options.gapMm) > 100 ||
+            !std::isfinite(headingError) || !std::isfinite(remaining) || options.inches <= 0) {
+            chassis.arcade(0, 0, true);
+            return false;
+        }
+        if (remaining <= 0) break;
 
-
-   // chassis.moveToPoint(0, 24, 3000);
+        // Too far from the wall? Turn right going forward, left in reverse.
+        const float error = gap - options.gapMm;
+        const float wallTurn = std::abs(error) <= constants::wallToleranceMm ? 0.0f :
+            direction * constants::wallFollow_kP * error;
+        // Straighten even inside the gap tolerance. Only wallTurn changes sign in reverse.
+        const float headingTurn = constants::wallHeading_kP * headingError;
+        const int turn = std::lround(std::clamp(wallTurn + headingTurn, -25.0f, 25.0f));
+        // Ease off the throttle over the final six inches.
+        const int speed = std::lround(std::clamp(remaining * 10, 18.0f, 60.0f));
+        chassis.arcade(direction * speed, turn, true);
+        pros::delay(20);
+    }
+    chassis.arcade(0, 0, true);
+    return true;
 }
+
+void autonskills2() {
+    fast_near_goal();
+    chassis.turnToHeading(180, 4000, {.earlyExitRange = 1.5});
+    chassis.waitUntilDone();
+    chassis.arcade(100, 0);
+    pros::delay(450);
+    chassis.arcade(0, 0);
+    pros::delay(350);
+
+
+    // Go backwards and turn to face the goal, also lift the lift a little more
+    chassis.moveToPoint(1, 24, 3000, {.forwards = false, .maxSpeed = 80});
+    chassis.waitUntilDone();
+
+    chassis.turnToHeading(-40, 2000);
+    // lift.manual(100);
+    pros::delay(300);
+    // lift.stop();
+    chassis.waitUntilDone();
+    // Drive into far goal and score single pin
+    chassis.arcade(100, 0);
+    pros::delay(700);
+
+    chassis.arcade(0, 0);
+    pros::delay(200);
+
+    // chassis.moveToPoint(0, 25.4, 1000);
+    // chassis.waitUntilDone();
+
+    chassis.moveToPose(0.7, 6, -1, 2000, {.forwards = false, .lead = 0.2});
+    chassis.waitUntilDone();
+
+    // chassis.moveToPose(3.1, 18.7, 0, 2000, {.forwards = false, .lead = 0.5});
+    // chassis.waitUntilDone();
+    // if (!followRightWall({.inches = 12.7f, .gapMm = 104, .reverse = true})) return;
+
+    // chassis.moveToPoint(-1.2, 20.5, 1000, {.forwards = false, .minSpeed = 40, .earlyExitRange = 0.5}); //29
+    // chassis.waitUntilDone();
+
+    // chassis.swingToHeading(0, DriveSide::LEFT, 2000);
+    // chassis.turnToHeading(0, 1000);
+    // chassis.waitUntilDone();
+    
+    chassis.arcade(-100, 0);
+    pros::delay(300);
+    chassis.arcade(0, 0);
+    
+
+    for (int i = 0; i<4; i++){
+        fast_far_goal();
+        pros::delay(500);
+    }
+
+
+    // Front side claw at end
+    
+}
+
+
 
 //---------------------------------------------------------------------------------//
 //                             FUNCTIONS                                          //
@@ -1244,43 +1340,4 @@ bool alignByClawDistance() {
     chassis.tank(0, 0, true);
     return aligned;
 }
-
-void autonskills2() {
-    fast_near_goal();
-    chassis.turnToHeading(180, 4000);
-    chassis.waitUntilDone();
-    chassis.arcade(100, 0);
-    pros::delay(400);
-    chassis.arcade(0, 0);
-    pros::delay(350);
-
-
-    // Go backwards and turn to face the goal, also lift the lift a little more
-    chassis.moveToPoint(1, 22, 3000, {.forwards = false, .maxSpeed = 80});
-    chassis.waitUntilDone();
-
-    chassis.turnToHeading(-25, 2000);
-    // lift.manual(100);
-    pros::delay(300);
-    // lift.stop();
-    chassis.waitUntilDone();
-    return;
-    // Drive into far goal and score single pin
-    chassis.arcade(100, 0);
-    pros::delay(700);
-    chassis.arcade(40, 0);
-    pros::delay(700);
-    chassis.arcade(0, 0);
-    pros::delay(200);
-    chassis.moveToPoint(0.5, 29, 1000, {.forwards = false, .minSpeed = 40, .earlyExitRange = 0.5}); //29
-    chassis.waitUntilDone();
-    chassis.turnToHeading(0, 1000);
-    chassis.waitUntilDone();
-    chassis.arcade(-100, 0);
-    pros::delay(925);
-    chassis.arcade(0, 0);
-    pros::delay(300);
-    fast_far_goal();
-}
-
 

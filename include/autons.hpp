@@ -1,5 +1,7 @@
 #pragma once
 
+#include <cstdint>
+
 #include "lemlib/api.hpp"
 #include "lift.hpp"
 #include "claw.hpp"
@@ -36,11 +38,19 @@ bool alignByClawDistance();
 void toggleDriveSequence();
 void autonskills();
 void autonskills2();
+// Travel along the starting heading. Use reverse for backward travel.
+struct WallFollow {
+    float inches;
+    float gapMm = 108;
+    bool reverse = false;
+};
+
+// Stops the drive on exit. False means the requested travel was interrupted.
+bool followRightWall(WallFollow options);
 void fast_near_goal();
 void pickupTask();
 void fast_far_goal();
 void start_intake_pick_up(int stage = 2);
-void test_PID();
 // Nonblocking driver-control interface to the same pickup sequence.
 void update_intake_pick_up();
 void cancel_intake_pick_up();
