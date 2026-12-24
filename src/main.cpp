@@ -413,7 +413,7 @@ void autonomous() {
             threeStack();
             break;
         case 4:
-            autonskills();
+            old_autonskills();
             break;
         default:
             pros::lcd::print(5, "Invalid auton ID!");
@@ -471,8 +471,9 @@ void opcontrol() {
             lift.stop();
             sideToggleState = SideToggleState::Idle;
             autoGrabState = AutoGrabState::DISARMED;
-
-            followRightWall({.inches = 20, .gapMm = 108, .reverse = true});
+            
+            autonskills2();
+            // followRightWall({.inches = 20, .gapMm = 108, .reverse = true});
             controller.rumble("..");
             continue;
         }
@@ -528,6 +529,15 @@ void opcontrol() {
             sideToggleState = SideToggleState::Idle;
             start_intake_pick_up();
 
+        }
+
+        if (controller.get_digital_new_press(
+                pros::E_CONTROLLER_DIGITAL_Y)) {
+            cancel_intake_pick_up();
+            claw.open();
+            wrist.moveDOWN();
+            sideToggleState = SideToggleState::Idle;
+            intake.spinOutward();
         }
 
 

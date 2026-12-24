@@ -8,6 +8,7 @@ namespace constants {
     constexpr float wallFollow_kP = 0.218f;
     constexpr float wallHeading_kP = 1.28f; // Turn power per degree from the starting heading.
     constexpr float wallToleranceMm = 5.0f;
+    constexpr float wallHeadingToleranceDeg = 5.0f;
 
     // linear controller
     constexpr float linear_kP = 8.5;

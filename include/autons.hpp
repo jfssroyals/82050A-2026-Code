@@ -36,7 +36,7 @@ bool turnToStack(StackSearchDirection direction);
 bool turnToStack(StackSearchDirection direction, double heading, double headingTolerance);
 bool alignByClawDistance();
 void toggleDriveSequence();
-void autonskills();
+void old_autonskills();
 void autonskills2();
 // Travel along the starting heading. Use reverse for backward travel.
 struct WallFollow {
@@ -50,6 +50,7 @@ bool followRightWall(WallFollow options);
 void fast_near_goal();
 void pickupTask();
 void fast_far_goal();
+void trial_skills();
 void start_intake_pick_up(int stage = 2);
 // Nonblocking driver-control interface to the same pickup sequence.
 void update_intake_pick_up();
