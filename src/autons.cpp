@@ -804,7 +804,7 @@ void fast_far_goal(){
     chassis.setPose(0, 0, 0);
 
     // runs the far goal auton after scoring the single pin
-    chassis.moveToPoint(0, 25.5, 1000, {.minSpeed = 60, .earlyExitRange = 1.5}); // minspeed 80 before
+    chassis.moveToPoint(0, 22.5, 1000, {.minSpeed = 60, .earlyExitRange = 1.5}); // minspeed 80 before
     chassis.waitUntilDone();
     chassis.turnToHeading(-42.18, 1000, {.minSpeed = 70, .earlyExitRange = 1.5});
     chassis.waitUntilDone();
@@ -817,7 +817,7 @@ void fast_far_goal(){
     // pros::delay(100);
     // chassis.arcade(0,0);
 
-    chassis.moveToPoint(0.5, 29, 1000, {.forwards = false, .minSpeed = 40, .earlyExitRange = 0.5}); //29
+    chassis.moveToPoint(1.5, 27.5, 1000, {.forwards = false, .minSpeed = 40, .earlyExitRange = 0.5}); //29
     chassis.waitUntilDone();
     chassis.turnToHeading(0, 1000);
     chassis.waitUntilDone();
@@ -892,8 +892,8 @@ void autonskills2() {
     // Go backwards and turn to face the goal, also lift the lift a little more
     chassis.moveToPoint(1, 24, 3000, {.forwards = false, .maxSpeed = 80});
     chassis.waitUntilDone();
-
-    chassis.turnToHeading(-40, 2000);
+//  40
+    chassis.turnToHeading(-35, 2000);
     // lift.manual(100);
     pros::delay(300);
     // lift.stop();

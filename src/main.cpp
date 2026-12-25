@@ -473,6 +473,7 @@ void opcontrol() {
             autoGrabState = AutoGrabState::DISARMED;
             
             autonskills2();
+            //fast_far_goal();
             // followRightWall({.inches = 20, .gapMm = 108, .reverse = true});
             controller.rumble("..");
             continue;
@@ -687,7 +688,7 @@ void opcontrol() {
         else if (controller.get_digital(pros::E_CONTROLLER_DIGITAL_R2)) {
 
             cancel_intake_pick_up();
-            lift.manual(-70);
+            lift.manual(-127);
 
         }
 
