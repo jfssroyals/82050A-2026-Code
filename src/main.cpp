@@ -91,15 +91,15 @@ constexpr std::uint32_t objectDetectionTimeMs = 1000;
 
 
 // drivetrain motors
-pros::MotorGroup leftMotors({-13, -11, -14});
-pros::MotorGroup rightMotors({16, 12, 15});
+pros::MotorGroup leftMotors({17, 15, 20});
+pros::MotorGroup rightMotors({-16, -19, -18});
 
 
 // sensors
-pros::Imu imu(17);
+pros::Imu imu(12);
 
-pros::Rotation horizontalEnc(-18);
-pros::Rotation verticalEnc(19);
+pros::Rotation horizontalEnc(-14);
+pros::Rotation verticalEnc(13);
 
 
 lemlib::TrackingWheel horizontal(
@@ -210,6 +210,7 @@ void telemetryTask() {
 
             const int horizontalPosition =
                 horizontalEnc.get_position();
+            const int verticalPosition = verticalEnc.get_position();
 
             const int objectDistance = objectSensor.get();
             const int sideDistance = sideDistanceSensor.get();
@@ -304,8 +305,9 @@ void telemetryTask() {
 
             std::snprintf(
                 line5, sizeof(line5),
-                "H-ENC: %ld",
-                static_cast<long>(horizontalPosition)
+                "H: %+ld  V: %+ld",
+                static_cast<long>(horizontalPosition),
+                static_cast<long>(verticalPosition)
             );
 
             if (objectDistance == PROS_ERR) {
@@ -534,7 +536,8 @@ void opcontrol() {
     lift.getMotorGroup().set_brake_mode_all(pros::E_MOTOR_BRAKE_HOLD);
 
     bool drivetrainLocked = false;
-    chassis.setBrakeMode(pros::E_MOTOR_BRAKE_BRAKE);
+    practiceTelemetryVisible.store(true);
+    chassis.setBrakeMode(pros::E_MOTOR_BRAKE_COAST);
 
     enum class SideToggleState { Idle, Rotating, Reversing };
     bool automaticSideToggleEnabled = false;
@@ -550,7 +553,7 @@ void opcontrol() {
         if (controller.get_digital_new_press(pros::E_CONTROLLER_DIGITAL_LEFT)) {
             drivetrainLocked = !drivetrainLocked;
             const auto brakeMode = drivetrainLocked ? pros::E_MOTOR_BRAKE_HOLD
-                                                    : pros::E_MOTOR_BRAKE_BRAKE;
+                                                    : pros::E_MOTOR_BRAKE_COAST;
             chassis.setBrakeMode(brakeMode);
             if (drivetrainLocked) {
                 // Command each drive motor to stay at its current encoder position.
@@ -588,7 +591,7 @@ void opcontrol() {
         if (!drivetrainLocked && distanceTestPressed) {
             chassis.arcade(0, 0);
             testing_ds();
-            chassis.setBrakeMode(pros::E_MOTOR_BRAKE_BRAKE);
+            chassis.setBrakeMode(pros::E_MOTOR_BRAKE_COAST);
         } else if (!drivetrainLocked) {
             const int leftY = controller.get_analog(pros::E_CONTROLLER_ANALOG_LEFT_Y);
             const int rightX = controller.get_analog(pros::E_CONTROLLER_ANALOG_RIGHT_X);
@@ -597,7 +600,7 @@ void opcontrol() {
                 leftMotors.brake();
                 rightMotors.brake();
             } else {
-                chassis.arcade(leftY, rightX);
+                chassis.arcade(leftY, -rightX);
             }
         }
 
@@ -762,7 +765,7 @@ void opcontrol() {
         else if (controller.get_digital(pros::E_CONTROLLER_DIGITAL_R2)) {
 
             cancel_intake_pick_up();
-            lift.manual(-70);
+            lift.manual(-127);
 
         }
 

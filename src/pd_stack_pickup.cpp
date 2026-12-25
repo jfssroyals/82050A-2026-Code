@@ -6,8 +6,8 @@
 
 namespace pdStackPickup {
 namespace {
-constexpr int approachPower = 42;
-constexpr int correctionPower = 12;
+constexpr int approachPower = 90;
+constexpr int correctionPower = 40;//25
 constexpr int searchTurnPower = 25;
 constexpr int sideAlignmentDeadbandMm = 35;
 constexpr int centerOffsetMm = 5;
@@ -17,7 +17,7 @@ constexpr int maxCenterMm = 800;
 constexpr int maxSideMm = 950;
 constexpr int sideTargetToleranceMm = 200;
 constexpr int sideAcquisitionRangeMm = 650;
-constexpr std::uint32_t loopMs = 20;
+constexpr std::uint32_t loopMs = 5;
 constexpr std::uint32_t clawCloseMs = 275;
 constexpr std::uint32_t liftRaiseMs = 300;
 constexpr std::uint32_t approachTimeoutMs = 6000;
