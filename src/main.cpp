@@ -32,7 +32,11 @@ Intake intake(1);
 
 pros::Distance distanceSensor(7);
 pros::Distance objectSensor(4);
-pros::Distance sideDistanceSensor(11);
+pros::Distance rightSideDistanceSensor(11);
+pros::Distance leftSideDistanceSensor(3);
+pros::Distance leftClawDistance(6); // Shares port 3 with the left wall sensor.
+pros::Distance rightClawDistance(5);
+
 pros::Optical sideToggleOptical(8);
 
 namespace {
@@ -178,7 +182,7 @@ void telemetryTask() {
                 horizontalEnc.get_position();
 
             const int objectDistance = objectSensor.get();
-            const int sideDistance = sideDistanceSensor.get();
+            const int sideDistance = rightSideDistanceSensor.get();
             const int sideDistanceError = sideDistance == PROS_ERR ? errno : 0;
 
             // ==========================================
@@ -460,7 +464,7 @@ void opcontrol() {
     
     while (true) {
 
-        // Up tests reverse right-wall following off the competition field.
+        // Up tests autonomous skills off the competition field.
         if (controller.get_digital_new_press(pros::E_CONTROLLER_DIGITAL_UP) == 1 &&
             !pros::competition::is_connected() && !drivetrainLocked) {
             leftMotors.brake();
@@ -473,8 +477,6 @@ void opcontrol() {
             autoGrabState = AutoGrabState::DISARMED;
             
             autonskills2();
-            //fast_far_goal();
-            // followRightWall({.inches = 20, .gapMm = 108, .reverse = true});
             controller.rumble("..");
             continue;
         }

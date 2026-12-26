@@ -18,7 +18,10 @@ extern Wrist wrist;
 extern Intake intake;
 extern pros::Distance distanceSensor;
 extern pros::Distance objectSensor;
-extern pros::Distance sideDistanceSensor;
+extern pros::Distance rightSideDistanceSensor;
+extern pros::Distance leftSideDistanceSensor;
+extern pros::Distance leftClawDistance;
+extern pros::Distance rightClawDistance;
 extern pros::Optical sideToggleOptical;
 
 enum class AllianceColor { Red, Blue };
@@ -47,6 +50,9 @@ struct WallFollow {
 
 // Stops the drive on exit. False means the requested travel was interrupted.
 bool followRightWall(WallFollow options);
+bool followLeftWall(WallFollow options);
+// Drive forward using either side sensor. Success means the final gap is within 5 mm.
+bool TestWallFollow(float targetGapMm, float travelInches, pros::Distance& sensor);
 void fast_near_goal();
 void pickupTask();
 void fast_far_goal();

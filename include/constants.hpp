@@ -5,7 +5,7 @@ namespace constants {
     constexpr int objectDetectionMaxMm = 115;
 
     // Arcade turn power per millimetre of right-wall gap error.
-    constexpr float wallFollow_kP = 0.218f;
+    constexpr float wallFollow_kP = 0.480f;
     constexpr float wallHeading_kP = 1.28f; // Turn power per degree from the starting heading.
     constexpr float wallToleranceMm = 5.0f;
     constexpr float wallHeadingToleranceDeg = 5.0f;
