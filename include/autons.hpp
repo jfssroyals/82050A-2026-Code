@@ -41,18 +41,9 @@ bool alignByClawDistance();
 void toggleDriveSequence();
 void old_autonskills();
 void autonskills2();
-// Travel along the starting heading. Use reverse for backward travel.
-struct WallFollow {
-    float inches;
-    float gapMm = 108;
-    bool reverse = false;
-};
-
-// Stops the drive on exit. False means the requested travel was interrupted.
-bool followRightWall(WallFollow options);
-bool followLeftWall(WallFollow options);
-// Drive forward using either side sensor. Success means the final gap is within 5 mm.
-bool TestWallFollow(float targetGapMm, float travelInches, pros::Distance& sensor);
+// Negative travel drives backward. Use either side sensor. Success means the final gap is within 5 mm.
+// Target heading uses the same degrees as chassis.turnToHeading().
+bool TestWallFollow(float targetGapMm, float travelInches, pros::Distance& sensor, float targetHeading);
 void fast_near_goal();
 void pickupTask();
 void fast_far_goal();

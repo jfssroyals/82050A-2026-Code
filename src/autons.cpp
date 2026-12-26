@@ -773,15 +773,14 @@ void fast_near_goal(){
     chassis.waitUntilDone();
     auto swingPose = chassis.getPose();
 
-    chassis.moveToPoint(-25, chassis.getPose().y, 1000);
-    // pickup.join();
-    chassis.waitUntilDone();
+    chassis.moveToPoint(-25, chassis.getPose().y, 1000,
+                        {.minSpeed = 100, .earlyExitRange = 1.5}, false);
     chassis.arcade(100, 0);
     pros::delay(300);
     chassis.arcade(0, 0);
     // pros::Task liftDownTask(lowerLiftForNearGoal);
 
-    chassis.waitUntilDone();
+    
     chassis.moveToPoint(-0.5, chassis.getPose().y, 1000, {.forwards = false});
     chassis.waitUntilDone();
     // liftDownTask.join();
@@ -795,31 +794,28 @@ void fast_far_goal(){
     // }
     // pros::Task pickup(pickupTask);
 
-    chassis.setPose(0, 0, 0);
-
     // trial - can remove later
-    // followRightWall({.inches = 10, .gapMm = 108, .reverse = true});
 
-    // runs the far goal auton after scoring the single pin
-    chassis.moveToPoint(0, 22.5, 1000, {.minSpeed = 60, .earlyExitRange = 1.5}); // minspeed 80 before
+    chassis.moveToPoint(0, 22.5, 1000, {.minSpeed = 60, .earlyExitRange = 1.5});
     chassis.waitUntilDone();
     chassis.turnToHeading(-42.18, 1000, {.minSpeed = 70, .earlyExitRange = 1.5});
     chassis.waitUntilDone();
+    
     // pickup.join();
+
+    // Back into goal
     chassis.arcade(100, 0);
-    pros::delay(450); //300
+    pros::delay(450); 
     chassis.arcade(0, 0);
-    pros::delay(600);
-    // chassis.arcade(-100, 0);
-    // pros::delay(100);
-    // chassis.arcade(0,0);
-
-    chassis.moveToPoint(1.5, 27.5, 1000, {.forwards = false, .minSpeed = 40, .earlyExitRange = 0.5}); //inconsistent should switch to arcade instead, since the point can get messed up overtime
+    
+    // Return to Loader and Wall Follow into it
+    chassis.moveToPose(0, 14, 0, 2000, {.forwards = false, .lead = 0.2});
     chassis.waitUntilDone();
-    chassis.turnToHeading(0, 1000);
-    chassis.waitUntilDone();
-    followRightWall({.inches = 25, .gapMm = 108, .reverse = true});
+    TestWallFollow(108, -13, rightSideDistanceSensor, 0);
 
+    chassis.arcade(-100, 0);
+    pros::delay(150);
+    chassis.arcade(0, 0);
     // ------------ OLD -----------------------
     // chassis.moveToPose(0.5, 2.5, 0, 2000, {.forwards = false, .lead = 0.2});
     // chassis.waitUntilDone();
@@ -832,87 +828,10 @@ void fast_far_goal(){
     // chassis.turnToHeading(0, 1000);
     return;
     chassis.waitUntilDone();
-    chassis.arcade(-100, 0);
-    pros::delay(925);
-    chassis.arcade(0, 0);
+    
 }
 
-// add a 10 deg tolerance to the heading error, so that the robot can still follow the wall even if it is slightly misaligned with the wall.
-// 
-
-bool followRightWall(WallFollow options) {
-    const int direction = options.reverse ? -1 : 1;
-    const auto start = chassis.getPose();
-    // LemLib measures clockwise from +Y. Ignore sideways drift when counting inches.
-    const float radians = lemlib::degToRad(start.theta);
-    const float forwardX = std::sin(radians);
-    const float forwardY = std::cos(radians);
-    while (true) {
-        const auto pose = chassis.getPose();
-        const float alongWall = (pose.x - start.x) * forwardX + (pose.y - start.y) * forwardY;
-        const float remaining = options.inches - direction * alongWall;
-        const int gap = rightSideDistanceSensor.get();
-        const float headingError = std::remainder(start.theta - pose.theta, 360.0f);
-        if (!isValidSideDistance(gap) || std::abs(gap - options.gapMm) > 150 ||
-            !std::isfinite(headingError) || !std::isfinite(remaining) || options.inches <= 0) {
-            chassis.arcade(0, 0, true);
-            return false;
-        }
-        if (remaining <= 0) break;
-
-        // Too far from the wall? Turn right going forward, left in reverse.
-        const float error = gap - options.gapMm;
-        const float wallTurn = std::abs(error) <= constants::wallToleranceMm ? 0.0f :
-            direction * constants::wallFollow_kP * error;
-        // Straighten even inside the gap tolerance. Only wallTurn changes sign in reverse.
-        const float headingTurn = constants::wallHeading_kP * headingError;
-        const int turn = std::lround(std::clamp(wallTurn + headingTurn, -25.0f, 25.0f));
-        // Ease off the throttle over the final six inches.
-        const int speed = std::lround(std::clamp(remaining * 10, 18.0f, 60.0f));
-        chassis.arcade(direction * speed, turn, true);
-        pros::delay(20);
-    }
-    chassis.arcade(0, 0, true);
-    return true;
-}
-
-bool followLeftWall(WallFollow options) {
-    const int direction = options.reverse ? -1 : 1;
-    const auto start = chassis.getPose();
-    // LemLib measures clockwise from +Y. Ignore sideways drift when counting inches.
-    const float radians = lemlib::degToRad(start.theta);
-    const float forwardX = std::sin(radians);
-    const float forwardY = std::cos(radians);
-    while (true) {
-        const auto pose = chassis.getPose();
-        const float alongWall = (pose.x - start.x) * forwardX + (pose.y - start.y) * forwardY;
-        const float remaining = options.inches - direction * alongWall;
-        const int gap = leftSideDistanceSensor.get();
-        const float headingError = std::remainder(start.theta - pose.theta, 360.0f);
-        if (!isValidSideDistance(gap) || std::abs(gap - options.gapMm) > 150 ||
-            !std::isfinite(headingError) || !std::isfinite(remaining) || options.inches <= 0) {
-            chassis.arcade(0, 0, true);
-            return false;
-        }
-        if (remaining <= 0) break;
-
-        // Too far from the wall? Turn left going forward, right in reverse.
-        const float error = gap - options.gapMm;
-        const float wallTurn = std::abs(error) <= constants::wallToleranceMm ? 0.0f :
-            -direction * constants::wallFollow_kP * error;
-        // Straighten even inside the gap tolerance. Only wallTurn changes sign in reverse.
-        const float headingTurn = constants::wallHeading_kP * headingError;
-        const int turn = std::lround(std::clamp(wallTurn + headingTurn, -25.0f, 25.0f));
-        // Ease off the throttle over the final six inches.
-        const int speed = std::lround(std::clamp(remaining * 10, 18.0f, 60.0f));
-        chassis.arcade(direction * speed, turn, true);
-        pros::delay(20);
-    }
-    chassis.arcade(0, 0, true);
-    return true;
-}
-
-bool TestWallFollow(float targetGapMm, float travelInches, pros::Distance& sensor) {
+bool TestWallFollow(float targetGapMm, float travelInches, pros::Distance& sensor, float targetHeading) {
     // Positive steering turns right. Mirror the correction for a left wall.
     const bool left = &sensor == &leftSideDistanceSensor;
     const int side = left ? -1 : 1;
@@ -921,11 +840,12 @@ bool TestWallFollow(float targetGapMm, float travelInches, pros::Distance& senso
 
     if ((!left && &sensor != &rightSideDistanceSensor) ||
         !std::isfinite(targetGapMm) || targetGapMm <= 0 ||
-        !std::isfinite(travelInches) || travelInches <= 0) {
+        !std::isfinite(travelInches) || travelInches == 0) {
         chassis.arcade(0, 0, true);
         return false;
     }
 
+    const int direction = travelInches < 0 ? -1 : 1;
     float averageGap = 0;
     float lastSampleInches = 0;
     while (true) {
@@ -935,26 +855,29 @@ bool TestWallFollow(float targetGapMm, float travelInches, pros::Distance& senso
 
         const auto pose = chassis.getPose();
         const float traveled = std::hypot(pose.x - start.x, pose.y - start.y);
-        if (!std::isfinite(traveled)) break;
-        const float remaining = travelInches - traveled;
+        const float headingError = std::remainder(targetHeading - pose.theta, 360.0f);
+        if (!std::isfinite(traveled) || !std::isfinite(headingError)) break;
+        const float remaining = std::abs(travelInches) - traveled;
         const float error = gap - targetGapMm;
         if (remaining <= 0) {
             success = std::abs(error) <= 5;
             break;
         }
 
-        // A growing gap means we're angled away, even if we're near the target.
-        // A shrinking gap tells us to start straightening before we overshoot.
         const float gapChange = gap - averageGap;
-        // Update the average every quarter inch so repeated readings don't erase the trend.
         if (std::abs(traveled - lastSampleInches) >= 0.25f) {
             averageGap += 0.25f * gapChange;
             lastSampleInches = traveled;
         }
-        const float correction = 0.48f * error + 1.5f * gapChange;
-        const int turn = std::lround(std::clamp(side * correction, -25.0f, 25.0f));
+        // Keep full pickup correction through 9 inches, then taper to 55% at 24 inches.
+        const float wallScale = std::clamp(1.0f - 0.03f * (traveled - 9.0f), 0.55f, 1.0f);
+        const float correction = constants::wallFollow_kP * error + 1.5f * gapChange;
+        const float headingTurn = constants::wallHeading_kP * headingError;
+        const float turnPower = direction * side * wallScale * correction + headingTurn;
+        const int turn = std::lround(std::clamp(turnPower, -25.0f, 25.0f));
         const int speed = std::lround(std::clamp(remaining * 10, 18.0f, 45.0f));
-        chassis.arcade(speed, turn, true);
+        chassis.arcade(direction * speed, turn, true);
+        pros::delay(10);
     }
     chassis.arcade(0, 0, true);
     return success;
@@ -968,42 +891,30 @@ void autonskills2() {
     chassis.waitUntilDone();
 
     // Wall follow to pickup single pin
-    TestWallFollow(130, 9, leftSideDistanceSensor);
-
-    return;
-
-    chassis.arcade(100, 0);
-    pros::delay(450);
-    chassis.arcade(0, 0);
-    pros::delay(350);
-
+    TestWallFollow(130, 9, leftSideDistanceSensor, 180);
 
     // Go backwards and turn to face the goal, also lift the lift a little more
-    chassis.moveToPoint(1, 24, 3000, {.forwards = false, .maxSpeed = 80});
+    chassis.moveToPoint(0, 26, 3000, {.forwards = false, .maxSpeed = 80});
     chassis.waitUntilDone();
-    return;
-//  35
-    chassis.turnToHeading(-40, 2000);
+    chassis.turnToHeading(-46, 2000);
+    chassis.waitUntilDone();
     // lift.manual(100);
-    pros::delay(300);
+    // pros::delay(300);
     // lift.stop();
-    chassis.waitUntilDone();
+    
     // Drive into far goal and score single pin
     chassis.arcade(100, 0);
-    pros::delay(700);
-
+    pros::delay(600);
     chassis.arcade(0, 0);
-    pros::delay(200);
     
     // chassis.moveToPoint(0, 25.4, 1000);
     // chassis.waitUntilDone();
 
-    chassis.moveToPose(0.9, 6, -1, 2000, {.forwards = false, .lead = 0.2});
+    chassis.moveToPose(0, 6, 0, 2000, {.forwards = false, .lead = 0.3});
     chassis.waitUntilDone();
-
+    
     // chassis.moveToPose(3.1, 18.7, 0, 2000, {.forwards = false, .lead = 0.5});
     // chassis.waitUntilDone();
-    // if (!followRightWall({.inches = 12.7f, .gapMm = 104, .reverse = true})) return;
 
     // chassis.moveToPoint(-1.2, 20.5, 1000, {.forwards = false, .minSpeed = 40, .earlyExitRange = 0.5}); //29
     // chassis.waitUntilDone();
@@ -1014,11 +925,11 @@ void autonskills2() {
     
     // put back if needed
     chassis.arcade(-100, 0);
-    pros::delay(100);
+    pros::delay(300);
     chassis.arcade(0, 0);
 
     
-
+    
     for (int i = 0; i<4; i++){
         fast_far_goal();
         pros::delay(500);
