@@ -765,7 +765,7 @@ void fast_near_goal(){
 
     // pros::Task pickup(pickupTask);
 
-    chassis.moveToPoint(0, 8.8, 1000, {.minSpeed = 80, .earlyExitRange = 1.5});
+    chassis.moveToPoint(0, 10, 1000, {.minSpeed = 80, .earlyExitRange = 1.5});
 
     chassis.waitUntilDone();
 
@@ -796,16 +796,10 @@ void fast_far_goal(){
 
     // trial - can remove later
 
-    chassis.moveToPoint(0, 22.5, 1000, {.minSpeed = 60, .earlyExitRange = 1.5});
-    chassis.waitUntilDone();
-    chassis.turnToHeading(-42.18, 1000, {.minSpeed = 70, .earlyExitRange = 1.5});
-    chassis.waitUntilDone();
-    
-    // pickup.join();
-
-    // Back into goal
-    chassis.arcade(100, 0);
-    pros::delay(450); 
+    chassis.moveToPoint(0, 22.5, 1000, {.minSpeed = 70, .earlyExitRange = 1.5});
+    chassis.turnToHeading(-39, 1000, {.minSpeed = 70, .earlyExitRange = 1.5}, false);
+    chassis.arcade(80, 0);
+    pros::delay(700); 
     chassis.arcade(0, 0);
     
     // Return to Loader and Wall Follow into it
@@ -814,7 +808,7 @@ void fast_far_goal(){
     TestWallFollow(108, -13, rightSideDistanceSensor, 0);
 
     chassis.arcade(-100, 0);
-    pros::delay(150);
+    pros::delay(100);
     chassis.arcade(0, 0);
     // ------------ OLD -----------------------
     // chassis.moveToPose(0.5, 2.5, 0, 2000, {.forwards = false, .lead = 0.2});
@@ -832,8 +826,11 @@ void fast_far_goal(){
 }
 
 bool TestWallFollow(float targetGapMm, float travelInches, pros::Distance& sensor, float targetHeading) {
+    constexpr uint32_t timeoutMs = 2000;
+    const uint32_t startMs = pros::millis();
     // Positive steering turns right. Mirror the correction for a left wall.
     const bool left = &sensor == &leftSideDistanceSensor;
+    const float wallGainScale = left ? 1.0f : 1.30f;
     const int side = left ? -1 : 1;
     const auto start = chassis.getPose();
     bool success = false;
@@ -848,7 +845,7 @@ bool TestWallFollow(float targetGapMm, float travelInches, pros::Distance& senso
     const int direction = travelInches < 0 ? -1 : 1;
     float averageGap = 0;
     float lastSampleInches = 0;
-    while (true) {
+    while (pros::millis() - startMs < timeoutMs) {
         const int gap = sensor.get();
         if (!isValidSideDistance(gap) || std::abs(gap - targetGapMm) > 150) break;
         if (averageGap == 0) averageGap = gap;
@@ -871,13 +868,18 @@ bool TestWallFollow(float targetGapMm, float travelInches, pros::Distance& senso
         }
         // Keep full pickup correction through 9 inches, then taper to 55% at 24 inches.
         const float wallScale = std::clamp(1.0f - 0.03f * (traveled - 9.0f), 0.55f, 1.0f);
-        const float correction = constants::wallFollow_kP * error + 1.5f * gapChange;
+        const float correction = wallGainScale * (constants::wallFollow_kP * error + 1.725f * gapChange);
         const float headingTurn = constants::wallHeading_kP * headingError;
         const float turnPower = direction * side * wallScale * correction + headingTurn;
-        const int turn = std::lround(std::clamp(turnPower, -25.0f, 25.0f));
-        const int speed = std::lround(std::clamp(remaining * 10, 18.0f, 45.0f));
+        const int speed = std::lround(std::clamp(remaining * 14, 18.0f, 75.0f));
+        // Boost steering gradually above the original cruise speed to limit weaving.
+        const float steeringScale = std::sqrt(std::max(1.0f, speed / 45.0f));
+        const int turn = std::lround(steeringScale * std::clamp(turnPower, -25.0f, 25.0f));
+        if (pros::millis() - startMs >= timeoutMs) break;
         chassis.arcade(direction * speed, turn, true);
-        pros::delay(10);
+        const uint32_t elapsedMs = pros::millis() - startMs;
+        if (elapsedMs >= timeoutMs) break;
+        pros::delay(std::min<uint32_t>(10, timeoutMs - elapsedMs));
     }
     chassis.arcade(0, 0, true);
     return success;
@@ -891,12 +893,12 @@ void autonskills2() {
     chassis.waitUntilDone();
 
     // Wall follow to pickup single pin
-    TestWallFollow(130, 9, leftSideDistanceSensor, 180);
+    TestWallFollow(130, 12, leftSideDistanceSensor, 180);
 
     // Go backwards and turn to face the goal, also lift the lift a little more
-    chassis.moveToPoint(0, 26, 3000, {.forwards = false, .maxSpeed = 80});
-    chassis.waitUntilDone();
-    chassis.turnToHeading(-46, 2000);
+    chassis.moveToPoint(0, 20, 3000,
+                        {.forwards = false, .maxSpeed = 80, .minSpeed = 60, .earlyExitRange = 1.5}, false);
+    chassis.turnToHeading(-42, 1000);
     chassis.waitUntilDone();
     // lift.manual(100);
     // pros::delay(300);
@@ -910,25 +912,13 @@ void autonskills2() {
     // chassis.moveToPoint(0, 25.4, 1000);
     // chassis.waitUntilDone();
 
-    chassis.moveToPose(0, 6, 0, 2000, {.forwards = false, .lead = 0.3});
+    // Return to Loader and Wall Follow into it
+    chassis.moveToPose(0, 16, 0, 2000, {.forwards = false, .lead = 0.4});
     chassis.waitUntilDone();
-    
-    // chassis.moveToPose(3.1, 18.7, 0, 2000, {.forwards = false, .lead = 0.5});
-    // chassis.waitUntilDone();
+    return;
+    TestWallFollow(108, -13, rightSideDistanceSensor, 0);
 
-    // chassis.moveToPoint(-1.2, 20.5, 1000, {.forwards = false, .minSpeed = 40, .earlyExitRange = 0.5}); //29
-    // chassis.waitUntilDone();
-
-    // chassis.swingToHeading(0, DriveSide::LEFT, 2000);
-    // chassis.turnToHeading(0, 1000);
-    // chassis.waitUntilDone();
-    
-    // put back if needed
-    chassis.arcade(-100, 0);
-    pros::delay(300);
-    chassis.arcade(0, 0);
-
-    
+    return;
     
     for (int i = 0; i<4; i++){
         fast_far_goal();
