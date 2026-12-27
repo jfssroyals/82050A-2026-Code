@@ -24,17 +24,15 @@ Wrist wrist('A');
 
 AutonSelector selector;
 
-// Temporary auxiliary motor on port 10.
 Lift lift(-9, 2);
-pros::Motor auxiliaryMotor(10);
 
 Intake intake(1);
 
 pros::Distance distanceSensor(7);
 pros::Distance objectSensor(4);
 pros::Distance rightSideDistanceSensor(11);
-pros::Distance leftSideDistanceSensor(3);
-pros::Distance leftClawDistance(6); // Shares port 3 with the left wall sensor.
+pros::Distance rightSideDistanceSensor2(3);
+pros::Distance leftClawDistance(6);
 pros::Distance rightClawDistance(5);
 
 pros::Optical sideToggleOptical(8);
@@ -391,7 +389,6 @@ void initialize() {
 void competition_initialize() {}
 
 void disabled() {
-    auxiliaryMotor.move(0);
     cancel_intake_pick_up();
     selector.clearConfirmation();
     selector.render();
@@ -399,8 +396,6 @@ void disabled() {
 
 
 void autonomous() {
-    auxiliaryMotor.move(0);
-
     const int selectedId = selector.getConfirmedAuton();
 
     if (selectedId == -1) {
@@ -464,29 +459,26 @@ void opcontrol() {
     
     while (true) {
 
-        // Up tests autonomous skills off the competition field.
+        // Up tests the right-side wall follow off the competition field.
         if (controller.get_digital_new_press(pros::E_CONTROLLER_DIGITAL_UP) == 1 &&
             !pros::competition::is_connected() && !drivetrainLocked) {
             leftMotors.brake();
             rightMotors.brake();
-            auxiliaryMotor.move(0);
             cancel_intake_pick_up();
             intake.stop();
             lift.stop();
             sideToggleState = SideToggleState::Idle;
             autoGrabState = AutoGrabState::DISARMED;
             
-            autonskills2();
-            controller.rumble("..");
+            constexpr float testTravelSeconds = -2.0f;
+            constexpr float testGapMm = 115.0f;
+            // Port 3 is the front sensor and port 11 is the rear sensor.
+            const bool success = TestTwoDSensoredWallFollow(
+                rightSideDistanceSensor2, rightSideDistanceSensor, testTravelSeconds, testGapMm);
+            controller.rumble(success ? ".." : "---");
             continue;
         }
 
-
-        // To Test Cacade
-        const bool forward = controller.get_digital(pros::E_CONTROLLER_DIGITAL_DOWN) == 1;
-        const bool reverse = controller.get_digital(pros::E_CONTROLLER_DIGITAL_Y) == 1;
-        auxiliaryMotor.move(forward == reverse ? 0 : (forward ? 127 : -127));
-        // To Test Cascade
 
         if (controller.get_digital_new_press(pros::E_CONTROLLER_DIGITAL_LEFT)) {
             drivetrainLocked = !drivetrainLocked;
@@ -522,16 +514,13 @@ void opcontrol() {
 
 
         // =========================================
-        // B = sensor-triggered intake pickup
+        // B = matchload ready and sensor-triggered pickup
         // =========================================
 
         if (controller.get_digital_new_press(
                 pros::E_CONTROLLER_DIGITAL_B)) {
-            claw.open();
-            wrist.moveDOWN();
             sideToggleState = SideToggleState::Idle;
-            start_intake_pick_up();
-
+            start_driver_intake_pick_up();
         }
 
         if (controller.get_digital_new_press(
@@ -668,8 +657,8 @@ void opcontrol() {
             } else if (sideToggleState == SideToggleState::Rotating && !shouldRotate) {
                 intake.stop();
                 sideToggleState = SideToggleState::Idle;
-            } else if (sideToggleState == SideToggleState::Idle && shouldRotate) {
-                cancel_intake_pick_up();
+            } else if (sideToggleState == SideToggleState::Idle && shouldRotate &&
+                       !intake_pick_up_active()) {
                 intake.spinOutward(sideToggleOuttakeSpeed);
                 sideToggleState = SideToggleState::Rotating;
             }
