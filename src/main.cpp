@@ -354,6 +354,7 @@ void initialize() {
     // 3. MECHANISM INITIALIZATION
     // ==========================================
 
+    lift.homeIfNeeded();
     // claw.open();
 
     // pros::delay(1000);
@@ -390,6 +391,7 @@ void competition_initialize() {}
 
 void disabled() {
     cancel_intake_pick_up();
+    lift.stop();
     selector.clearConfirmation();
     selector.render();
 }
@@ -443,6 +445,7 @@ void opcontrol() {
     // DRIVER CONTROL INITIALIZATION
     // =========================================
 
+    if (!lift.homeIfNeeded()) std::puts("Lift homing failed. Pickup height unavailable.");
     lift.getMotorGroup().set_brake_mode_all(pros::E_MOTOR_BRAKE_HOLD);
 
     bool drivetrainLocked = false;
@@ -669,21 +672,20 @@ void opcontrol() {
         // LIFT CONTROL
         // =========================================
 
+        const bool lowerLiftPressed =
+            controller.get_digital_new_press(pros::E_CONTROLLER_DIGITAL_DOWN) == 1;
         if (controller.get_digital(pros::E_CONTROLLER_DIGITAL_R1)) {
-
             cancel_intake_pick_up();
             lift.manual(127);
-
-        }
-
-        else if (controller.get_digital(pros::E_CONTROLLER_DIGITAL_R2)) {
-
+        } else if (controller.get_digital(pros::E_CONTROLLER_DIGITAL_R2)) {
             cancel_intake_pick_up();
             lift.manual(-127);
-
-        }
-
-        else if (!intake_pick_up_active()) {
+        } else if (lowerLiftPressed && !lift.isLowering()) {
+            cancel_intake_pick_up();
+            lift.startLoweringUntilStopped(2000, 127);
+        } else if (lift.isLowering()) {
+            lift.updateLoweringUntilStopped();
+        } else if (!intake_pick_up_active()) {
             lift.stop();
         }
 

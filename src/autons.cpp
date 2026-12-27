@@ -198,7 +198,7 @@ bool pickUpStackAfterTurn(lemlib::MoveToPointParams approachParams = {}) {
 
 namespace {
 enum class IntakePickupStep {
-    Idle, Preparing, WaitingForObject, Feeding, Lowering, Settling, Gripping, Raising, Finishing
+    Idle, Preparing, PrepSettling, WaitingForObject, Feeding, Lowering, Settling, Gripping, Raising, Finishing
 };
 enum class IntakePickupMode { Autonomous, Driver };
 
@@ -206,9 +206,17 @@ IntakePickupStep intakePickupStep = IntakePickupStep::Idle;
 IntakePickupMode intakePickupMode = IntakePickupMode::Autonomous;
 std::uint32_t intakePickupStepStartedMs = 0;
 int intakePickupStage = 2;
-constexpr std::uint32_t driverPrepRaiseMs = 200;
+int driverPickupPrepPower = 0;
+constexpr int driverPickupDetectionMaxMm = 50;
+constexpr double driverPickupPrepHeightDeg = 45.0;
+constexpr double driverPickupPrepToleranceDeg = 5.0;
+constexpr int driverPickupPrepMaxPower = 127;
+constexpr std::uint32_t driverPickupPrepTimeoutMs = 1500;
+constexpr std::uint32_t driverPickupPrepSettleMs = 50;
+constexpr std::uint32_t driverPickupPrepSettleTimeoutMs = 500;
 constexpr std::uint32_t pickupFeedMs = 1000;
 constexpr std::uint32_t driverPickupLowerMs = 100;
+constexpr std::uint32_t driverPickupRaiseMs = 200;
 constexpr std::uint32_t autonPickupLowerMs = 600;
 constexpr std::uint32_t stageRaiseMs[] = {
     175, 400, 650, 950
@@ -274,10 +282,30 @@ void cancel_intake_pick_up() {
 void start_driver_intake_pick_up() {
     if (intake_pick_up_active()) return;
 
-    intakePickupStage = 2;
-    intakePickupMode = IntakePickupMode::Driver;
     intake.stop();
-    lift.manual(127);
+    const auto position = lift.getPositionDegrees();
+    if (!position) {
+        lift.stop();
+        return;
+    }
+
+    const double leftError = driverPickupPrepHeightDeg - position->left;
+    const double rightError = driverPickupPrepHeightDeg - position->right;
+    const bool atHeight = std::fabs(leftError) <= driverPickupPrepToleranceDeg &&
+                          std::fabs(rightError) <= driverPickupPrepToleranceDeg;
+    if (atHeight) {
+        driverPickupPrepPower = 0;
+        lift.stop();
+    } else {
+        driverPickupPrepPower = leftError + rightError >= 0
+            ? driverPickupPrepMaxPower : -driverPickupPrepMaxPower;
+        if (!lift.manual(driverPickupPrepPower)) {
+            lift.stop();
+            return;
+        }
+    }
+
+    intakePickupMode = IntakePickupMode::Driver;
     intakePickupStepStartedMs = pros::millis();
     intakePickupStep = IntakePickupStep::Preparing;
 }
@@ -287,9 +315,38 @@ void update_intake_pick_up() {
     const std::uint32_t elapsed = now - intakePickupStepStartedMs;
     const bool driverPickup = intakePickupMode == IntakePickupMode::Driver;
     const auto lowerMs = driverPickup ? driverPickupLowerMs : autonPickupLowerMs;
+    const auto raiseMs = driverPickup ? driverPickupRaiseMs : stageRaiseMs[intakePickupStage - 1];
 
-    if (intakePickupStep == IntakePickupStep::Preparing && elapsed >= driverPrepRaiseMs) {
+    if (intakePickupStep == IntakePickupStep::Preparing) {
+        const auto position = lift.getPositionDegrees();
+        if (!position) {
+            cancel_intake_pick_up();
+            return;
+        }
+
+        // Either encoder can pass the target band between loop iterations.
+        const double lowestPosition = std::min(position->left, position->right);
+        const double highestPosition = std::max(position->left, position->right);
+        const bool stillRaising = driverPickupPrepPower > 0 &&
+            lowestPosition < driverPickupPrepHeightDeg - driverPickupPrepToleranceDeg;
+        const bool stillLowering = driverPickupPrepPower < 0 &&
+            highestPosition > driverPickupPrepHeightDeg + driverPickupPrepToleranceDeg;
+        if (stillRaising || stillLowering) {
+            if (elapsed >= driverPickupPrepTimeoutMs) cancel_intake_pick_up();
+            return;
+        }
+
         lift.stop();
+        intakePickupStep = IntakePickupStep::PrepSettling;
+        intakePickupStepStartedMs = now;
+
+    } else if (intakePickupStep == IntakePickupStep::PrepSettling) {
+        if (elapsed < driverPickupPrepSettleMs) return;
+        if (!lift.isStationary()) {
+            if (elapsed >= driverPickupPrepSettleTimeoutMs) cancel_intake_pick_up();
+            return;
+        }
+
         wrist.moveDOWN();
         claw.open();
         beginIntakePickupDetection();
@@ -297,7 +354,9 @@ void update_intake_pick_up() {
     } else if (intakePickupStep == IntakePickupStep::WaitingForObject) {
         const int distance = objectSensor.get(); // Port 4, millimeters.
         const bool objectDetected =
-            distance != PROS_ERR && distance > 0 && distance < constants::objectDetectionMaxMm;
+            distance != PROS_ERR && distance > 0 &&
+            (driverPickup ? distance <= driverPickupDetectionMaxMm
+                          : distance < constants::objectDetectionMaxMm);
         if (objectDetected) {
             intakePickupStep = IntakePickupStep::Feeding;
             intakePickupStepStartedMs = now;
@@ -327,8 +386,7 @@ void update_intake_pick_up() {
         intakePickupStep = IntakePickupStep::Raising;
         intakePickupStepStartedMs = now;
 
-    } else if (intakePickupStep == IntakePickupStep::Raising &&
-               elapsed >= stageRaiseMs[intakePickupStage - 1]) {
+    } else if (intakePickupStep == IntakePickupStep::Raising && elapsed >= raiseMs) {
         lift.stop();
         if (!driverPickup) wrist.moveUP();
         intakePickupStep = IntakePickupStep::Finishing;

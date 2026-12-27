@@ -1,6 +1,5 @@
 #include "lift.hpp"
 #include "wrist.hpp"
-#include "pros/motors.h"
 
 #include <algorithm>
 #include <cmath>
@@ -39,8 +38,7 @@ bool Lift::unfold(Wrist& wrist, int raiseMs) {
 
 Lift::Lift(signed char leftPort, signed char rightPort)
     : liftMotors({leftPort, rightPort}, pros::MotorGearset::red),
-      leftMotorPort(std::abs(static_cast<int>(leftPort))),
-      rightMotorPort(std::abs(static_cast<int>(rightPort))) {
+      leftMotor(leftPort), rightMotor(rightPort) {
     liftMotors.set_brake_mode_all(pros::MotorBrake::coast);
 }
 
@@ -54,7 +52,7 @@ const pros::MotorGroup& Lift::getMotorGroup() const {
 }
 
 void Lift::stop() {
-
+    loweringState = LoweringState::Idle;
     liftMotors.brake();
 }
 
@@ -63,54 +61,111 @@ void Lift::stop() {
 // MANUAL CONTROL
 // =====================================================
 
-void Lift::manual(double speed) {
-    liftMotors.move(speed);
+bool Lift::manual(double speed) {
+    loweringState = LoweringState::Idle;
+    return liftMotors.move(speed) == 1;
+}
+
+bool Lift::isStationary() const {
+    constexpr double stationaryToleranceRpm = 3.0;
+    return std::fabs(leftMotor.get_actual_velocity()) <= stationaryToleranceRpm &&
+           std::fabs(rightMotor.get_actual_velocity()) <= stationaryToleranceRpm;
 }
 
 
-bool Lift::lowerUntilStopped(int timeoutMs, int loweringPower) {
+void Lift::startLoweringUntilStopped(int timeoutMs, int loweringPower) {
     if (timeoutMs <= 0) {
         stop();
-        return false;
+        return;
     }
-
-    constexpr int startupMs = 30;
-    constexpr int stallMs = 40;
-    constexpr int movementCounts = 2;
 
     // Raw counts avoid depending on the configured encoder units.
-    auto leftAnchor = pros::c::motor_get_raw_position(leftMotorPort, nullptr);
-    auto rightAnchor = pros::c::motor_get_raw_position(rightMotorPort, nullptr);
+    auto encoderTimestamp = pros::millis();
+    leftAnchor = leftMotor.get_raw_position(&encoderTimestamp);
+    rightAnchor = rightMotor.get_raw_position(&encoderTimestamp);
     if (leftAnchor == PROS_ERR || rightAnchor == PROS_ERR) {
         stop();
-        return false;
+        return;
     }
 
-    manual(-std::clamp(loweringPower, 0, 127));
-    const auto start = pros::millis();
-    auto stationarySince = start;
-    bool stalled = false;
+    if (!manual(-std::clamp(loweringPower, 0, 127))) {
+        stop();
+        return;
+    }
+    loweringStartedAt = pros::millis();
+    stationarySince = loweringStartedAt;
+    loweringTimeoutMs = static_cast<std::uint32_t>(timeoutMs);
+    loweringState = LoweringState::Moving;
+}
 
-    while (pros::millis() - start < static_cast<unsigned>(timeoutMs)) {
+bool Lift::isLowering() const {
+    return loweringState == LoweringState::Moving;
+}
+
+void Lift::updateLoweringUntilStopped() {
+    if (!isLowering()) return;
+
+    constexpr std::uint32_t startupMs = 30;
+    constexpr std::uint32_t stallMs = 40;
+    constexpr int movementCounts = 2;
+
+    const auto now = pros::millis();
+    if (now - loweringStartedAt >= loweringTimeoutMs) {
+        stop();
+        return;
+    }
+
+    auto encoderTimestamp = now;
+    const auto left = leftMotor.get_raw_position(&encoderTimestamp);
+    const auto right = rightMotor.get_raw_position(&encoderTimestamp);
+    if (left == PROS_ERR || right == PROS_ERR) {
+        stop();
+        return;
+    }
+
+    // Compare against fixed anchors so slow accumulated movement also counts.
+    if (now - loweringStartedAt < startupMs ||
+        std::fabs(static_cast<double>(left) - leftAnchor) > movementCounts ||
+        std::fabs(static_cast<double>(right) - rightAnchor) > movementCounts) {
+        leftAnchor = left;
+        rightAnchor = right;
+        stationarySince = now;
+    } else if (now - stationarySince >= stallMs) {
+        stop();
+        loweringState = LoweringState::Stalled;
+    }
+}
+
+bool Lift::lowerUntilStopped(int timeoutMs, int loweringPower) {
+    startLoweringUntilStopped(timeoutMs, loweringPower);
+    while (isLowering()) {
         pros::delay(10);
-        const auto now = pros::millis();
-        const auto left = pros::c::motor_get_raw_position(leftMotorPort, nullptr);
-        const auto right = pros::c::motor_get_raw_position(rightMotorPort, nullptr);
-        if (left == PROS_ERR || right == PROS_ERR) break;
-
-        // Compare against fixed anchors so slow accumulated movement also counts.
-        if (now - start < startupMs ||
-            std::fabs(static_cast<double>(left) - leftAnchor) > movementCounts ||
-            std::fabs(static_cast<double>(right) - rightAnchor) > movementCounts) {
-            leftAnchor = left;
-            rightAnchor = right;
-            stationarySince = now;
-        } else if (now - stationarySince >= stallMs) {
-            stalled = true;
-            break;
-        }
+        updateLoweringUntilStopped();
     }
+    return loweringState == LoweringState::Stalled;
+}
 
-    stop();
-    return stalled;
+bool Lift::homeIfNeeded() {
+    if (homed) return true;
+    if (pros::competition::is_disabled()) return false;
+
+    if (leftMotor.set_encoder_units(pros::E_MOTOR_ENCODER_DEGREES) != 1 ||
+        rightMotor.set_encoder_units(pros::E_MOTOR_ENCODER_DEGREES) != 1) return false;
+
+    if (!lowerUntilStopped(2000, 127) || pros::competition::is_disabled()) return false;
+
+    const auto leftTared = leftMotor.tare_position();
+    const auto rightTared = rightMotor.tare_position();
+    homed = leftTared == 1 && rightTared == 1;
+    return homed;
+}
+
+std::optional<Lift::PositionDegrees> Lift::getPositionDegrees() const {
+    if (!homed) return std::nullopt;
+
+    const auto left = leftMotor.get_position();
+    const auto right = rightMotor.get_position();
+    if (!std::isfinite(left) || !std::isfinite(right)) return std::nullopt;
+
+    return PositionDegrees{left, right};
 }
