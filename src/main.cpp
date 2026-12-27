@@ -462,7 +462,7 @@ void opcontrol() {
     
     while (true) {
 
-        // Up tests the right-side wall follow off the competition field.
+        // Up runs auton skills 2 off the competition field.
         if (controller.get_digital_new_press(pros::E_CONTROLLER_DIGITAL_UP) == 1 &&
             !pros::competition::is_connected() && !drivetrainLocked) {
             leftMotors.brake();
@@ -472,13 +472,10 @@ void opcontrol() {
             lift.stop();
             sideToggleState = SideToggleState::Idle;
             autoGrabState = AutoGrabState::DISARMED;
-            
-            constexpr float testTravelSeconds = -2.0f;
-            constexpr float testGapMm = 115.0f;
-            // Port 3 is the front sensor and port 11 is the rear sensor.
-            const bool success = TestTwoDSensoredWallFollow(
-                rightSideDistanceSensor2, rightSideDistanceSensor, testTravelSeconds, testGapMm);
-            controller.rumble(success ? ".." : "---");
+
+            autonskills2();
+            chassis.waitUntilDone();
+            controller.rumble("..");
             continue;
         }
 

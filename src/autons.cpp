@@ -851,7 +851,7 @@ void twoStack() {
 //-------------------------------------------------------------------------------//
 
 void fast_near_goal(){
-    chassis.setPose(0,0,0);
+    
     // start_intake_pick_up(4);
     // if (!waitForIntakePickupDetection()) return;
 
@@ -875,20 +875,21 @@ void fast_near_goal(){
 }
 
 void fast_far_goal(){
-    chassis.setPose(0,0,0);
+    
     // start_intake_pick_up(3);
     // if (!waitForIntakePickupDetection()) return;
     // pros::Task pickup(pickupTask);
 
-    // Drive a curve into the approach pose
+    // Curve into the approach, then follow the right wall forward.
     chassis.arcade(80, -10);
     pros::delay(400);
-    chassis.moveToPose(-7, 25, -20, 2000, {.minSpeed = 100, .earlyExitRange = 1.0f}, false);
-
-    // arcade into the goal
-    chassis.arcade(100, 0);
-    pros::delay(400);
     chassis.arcade(0, 0);
+    TwoDSensorWallFollow(rightSideDistanceSensor2, rightSideDistanceSensor, 1.5f, 420.0f);
+
+    // // arcade into the goal
+    // chassis.arcade(100, 0);
+    // pros::delay(200);
+    // chassis.arcade(0, 0);
 
     
     // go forward a little
@@ -897,12 +898,13 @@ void fast_far_goal(){
     chassis.arcade(0, 0);
 
 
-    // Back into the loader
-    chassis.moveToPose(0, 3, 0, 2000,
-                       {.forwards = false, .lead = 0.3f, .minSpeed = 60, .earlyExitRange = 0.3f}, false);
-    chassis.arcade(-100, 0);
-    pros::delay(300);
-    chassis.arcade(0, 0);
+    // Back into the loader along the right wall.
+    // chassis.moveToPose(0, 3, 0, 2000,
+    //                    {.forwards = false, .lead = 0.3f, .minSpeed = 60, .earlyExitRange = 0.3f}, false);
+    // chassis.arcade(-100, 0);
+    // pros::delay(300);
+    // chassis.arcade(0, 0);
+    TwoDSensorWallFollow(rightSideDistanceSensor2, rightSideDistanceSensor, -1.0f, 115.0f);
 
 
     
@@ -972,7 +974,7 @@ bool TestWallFollow(float targetGapMm, float travelInches, pros::Distance& senso
     return success;
 }
 
-bool TestTwoDSensoredWallFollow(pros::Distance& frontSensor, pros::Distance& rearSensor,
+bool TwoDSensorWallFollow(pros::Distance& frontSensor, pros::Distance& rearSensor,
                                float travelSeconds, float targetGapMm) {
     const double requestedMs = std::ceil(std::abs(static_cast<double>(travelSeconds)) * 1000.0);
     if (&frontSensor == &rearSensor || !std::isfinite(requestedMs) || requestedMs == 0 ||
@@ -983,9 +985,9 @@ bool TestTwoDSensoredWallFollow(pros::Distance& frontSensor, pros::Distance& rea
     }
 
     constexpr float sensorSpacingMm = 8.0f * 25.4f;
-    constexpr float turnPerMm = 0.12f;
-    constexpr float turnPerRadian = 75.0f;
-    constexpr int drivePower = 50;
+    constexpr float turnPerMm = 0.3f;//p term on distance
+    constexpr float turnPerRadian = 120.0f;// p term on angle
+    constexpr int drivePower = 60;
     constexpr float maxTurn = 18.0f;
     const int direction = travelSeconds < 0 ? -1 : 1;
     const auto durationMs = static_cast<std::uint32_t>(requestedMs);
@@ -1021,6 +1023,8 @@ bool TestTwoDSensoredWallFollow(pros::Distance& frontSensor, pros::Distance& rea
 }
 
 void autonskills2() {
+    chassis.setPose(0,0,0);
+    
     fast_near_goal();
     
     // Single Pin

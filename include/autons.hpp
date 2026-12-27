@@ -47,7 +47,7 @@ bool TestWallFollow(float targetGapMm, float travelInches, pros::Distance& senso
 // Pass the front and rear right-facing sensors in that order, mounted 8 inches apart.
 // Positive seconds drive forward. Negative seconds drive backward.
 // Returns true if the run finishes and both readings are within 5 mm of the gap.
-bool TestTwoDSensoredWallFollow(pros::Distance& frontSensor, pros::Distance& rearSensor,
+bool TwoDSensorWallFollow(pros::Distance& frontSensor, pros::Distance& rearSensor,
                                float travelSeconds, float targetGapMm);
 void fast_near_goal();
 void pickupTask();
