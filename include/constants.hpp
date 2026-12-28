@@ -1,19 +1,17 @@
 #pragma once
 
+#include <array>
+
 namespace constants {
 
     constexpr int objectDetectionMaxMm = 115;
 
-    // Arcade turn power per millimetre of center-to-wall gap error.
-    constexpr float wallFollow_kP = 0.69f;
-    constexpr float wallHeading_kP = 1.472f; // Turn power per degree from the target heading.
+    // Starting scoring positions in motor encoder degrees from the homed bottom.
+    constexpr int matchloadLiftDegrees = 230;
+    constexpr std::array<int, 4> liftStageDegrees{matchloadLiftDegrees, 720, 1170, 1620};
+
     constexpr float wallToleranceMm = 5.0f;
     constexpr float wallHeadingToleranceDeg = 5.0f;
-
-    // Shared offsets from the drivetrain turn center to each side sensor's measuring face.
-    // Forward is positive and lateral is outward on either side.
-    constexpr float wallFollowSensorForwardOffsetMm = -3.0f * 25.4f;
-    constexpr float wallFollowSensorLateralOffsetMm = 7.0f * 25.4f;
 
     // linear controller
     constexpr float linear_kP = 8.5;

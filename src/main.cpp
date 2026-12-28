@@ -31,7 +31,7 @@ Intake intake(1);
 pros::Distance distanceSensor(7);
 pros::Distance objectSensor(4);
 pros::Distance rightSideDistanceSensor(11);
-pros::Distance rightSideDistanceSensor2(3);
+pros::Distance frontDistanceSensor(3);
 pros::Distance leftClawDistance(6);
 pros::Distance rightClawDistance(5);
 
@@ -414,7 +414,11 @@ void autonomous() {
             threeStack();
             break;
         case 4:
-            old_autonskills();
+            if (!old_autonskills()) {
+                pros::lcd::print(5, "Skills stopped early");
+                controller.rumble("---");
+                return;
+            }
             break;
         default:
             pros::lcd::print(5, "Invalid auton ID!");
@@ -459,26 +463,24 @@ void opcontrol() {
     AutoGrabState autoGrabState = AutoGrabState::ARMED;
     std::uint32_t distanceClearStart = 0;
 
-    
     while (true) {
 
-        // Up runs auton skills 2 off the competition field.
         if (controller.get_digital_new_press(pros::E_CONTROLLER_DIGITAL_UP) == 1 &&
-            !pros::competition::is_connected() && !drivetrainLocked) {
-            leftMotors.brake();
-            rightMotors.brake();
+            !pros::competition::is_connected()) {
             cancel_intake_pick_up();
-            intake.stop();
             lift.stop();
+            chassis.arcade(0, 0);
             sideToggleState = SideToggleState::Idle;
             autoGrabState = AutoGrabState::DISARMED;
-
             autonskills2();
-            chassis.waitUntilDone();
-            controller.rumble("..");
-            continue;
-        }
 
+            chassis.setBrakeMode(drivetrainLocked ? pros::E_MOTOR_BRAKE_HOLD
+                                                  : pros::E_MOTOR_BRAKE_COAST);
+            if (drivetrainLocked) {
+                leftMotors.move_relative(0, 100);
+                rightMotors.move_relative(0, 100);
+            }
+        }
 
         if (controller.get_digital_new_press(pros::E_CONTROLLER_DIGITAL_LEFT)) {
             drivetrainLocked = !drivetrainLocked;

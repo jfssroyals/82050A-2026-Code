@@ -19,7 +19,7 @@ extern Intake intake;
 extern pros::Distance distanceSensor;
 extern pros::Distance objectSensor;
 extern pros::Distance rightSideDistanceSensor;
-extern pros::Distance rightSideDistanceSensor2;
+extern pros::Distance frontDistanceSensor;
 extern pros::Distance leftClawDistance;
 extern pros::Distance rightClawDistance;
 extern pros::Optical sideToggleOptical;
@@ -39,21 +39,23 @@ bool turnToStack(StackSearchDirection direction);
 bool turnToStack(StackSearchDirection direction, double heading, double headingTolerance);
 bool alignByClawDistance();
 void toggleDriveSequence();
-void old_autonskills();
+bool old_autonskills();
 void autonskills2();
-// Target gap is measured from the drivetrain turn center. Success requires a final gap within 5 mm.
-// Negative travel drives backward. Target heading is parallel to the wall, in LemLib degrees.
-bool TestWallFollow(float targetGapMm, float travelInches, pros::Distance& sensor, float targetHeading);
-// Pass the front and rear right-facing sensors in that order, mounted 8 inches apart.
-// Positive seconds drive forward. Negative seconds drive backward.
+// Pass two right-facing distance sensors to measure the gap.
+// wallHeadingDeg is the LemLib heading parallel to the wall, in degrees.
+// Positive milliseconds drive forward. Negative milliseconds drive backward.
+// Steering gains are turn command per millimeter of gap error and per radian of angle error.
 // Returns true if the run finishes and both readings are within 5 mm of the gap.
 bool TwoDSensorWallFollow(pros::Distance& frontSensor, pros::Distance& rearSensor,
-                               float travelSeconds, float targetGapMm);
+                         int travelMs, float targetGapMm, float wallHeadingDeg,
+                         float turnPerMm, float turnPerRadian);
 void fast_near_goal();
+// Starts the requested scoring stage. Call lift.updatePositionMove() while it moves.
+bool liftToStage(Lift& targetLift, int stage);
 void pickupTask();
 void fast_far_goal();
 void trial_skills();
-void start_intake_pick_up(int stage = 2);
+void start_intake_pick_up();
 // Starts matchload prep and pickup without blocking driver control.
 void start_driver_intake_pick_up();
 void update_intake_pick_up();

@@ -37,7 +37,7 @@ bool Lift::unfold(Wrist& wrist, int raiseMs) {
 }
 
 Lift::Lift(signed char leftPort, signed char rightPort)
-    : liftMotors({leftPort, rightPort}, pros::MotorGearset::red),
+    : liftMotors({leftPort, rightPort}, pros::MotorGearset::blue),
       leftMotor(leftPort), rightMotor(rightPort) {
     liftMotors.set_brake_mode_all(pros::MotorBrake::coast);
 }
@@ -53,6 +53,7 @@ const pros::MotorGroup& Lift::getMotorGroup() const {
 
 void Lift::stop() {
     loweringState = LoweringState::Idle;
+    positionMove = PositionMoveStatus::Idle;
     liftMotors.brake();
 }
 
@@ -63,6 +64,7 @@ void Lift::stop() {
 
 bool Lift::manual(double speed) {
     loweringState = LoweringState::Idle;
+    positionMove = PositionMoveStatus::Idle;
     return liftMotors.move(speed) == 1;
 }
 
@@ -168,4 +170,53 @@ std::optional<Lift::PositionDegrees> Lift::getPositionDegrees() const {
     if (!std::isfinite(left) || !std::isfinite(right)) return std::nullopt;
 
     return PositionDegrees{left, right};
+}
+
+bool Lift::startPositionMove(double targetDegrees) {
+    constexpr int speedRpm = 550;
+    if (!std::isfinite(targetDegrees) || targetDegrees < 0 ||
+        pros::competition::is_disabled() || !getPositionDegrees() ||
+        leftMotor.move_absolute(targetDegrees, speedRpm) != 1 ||
+        rightMotor.move_absolute(targetDegrees, speedRpm) != 1) {
+        stop();
+        positionMove = PositionMoveStatus::Failed;
+        return false;
+    }
+
+    loweringState = LoweringState::Idle;
+    positionTargetDegrees = targetDegrees;
+    positionMoveStartedAt = pros::millis();
+    positionMove = PositionMoveStatus::Moving;
+    return true;
+}
+
+Lift::PositionMoveStatus Lift::updatePositionMove() {
+    if (positionMove != PositionMoveStatus::Moving) return positionMove;
+
+    constexpr double toleranceDegrees = 5;
+    constexpr std::uint32_t startupMs = 400;
+    constexpr std::uint32_t timeoutMs = 2500;
+    const auto elapsed = pros::millis() - positionMoveStartedAt;
+    const auto position = getPositionDegrees();
+    auto result = PositionMoveStatus::Failed;
+
+    if (position && elapsed < timeoutMs && !pros::competition::is_disabled()) {
+        if (!isStationary()) return PositionMoveStatus::Moving;
+
+        const bool atTarget = std::abs(position->left - positionTargetDegrees) <= toleranceDegrees &&
+                              std::abs(position->right - positionTargetDegrees) <= toleranceDegrees;
+        if (atTarget) {
+            result = PositionMoveStatus::Reached;
+        } else if (elapsed < startupMs) {
+            return PositionMoveStatus::Moving;
+        }
+    }
+
+    stop();
+    positionMove = result;
+    return positionMove;
+}
+
+Lift::PositionMoveStatus Lift::positionMoveStatus() const {
+    return positionMove;
 }

@@ -8,6 +8,9 @@
 class Wrist;
 
 class Lift {
+public:
+    enum class PositionMoveStatus { Idle, Moving, Reached, Failed };
+
 private:
     pros::MotorGroup liftMotors;
     pros::Motor leftMotor;
@@ -20,6 +23,9 @@ private:
     std::uint32_t loweringStartedAt = 0;
     std::uint32_t stationarySince = 0;
     std::uint32_t loweringTimeoutMs = 0;
+    PositionMoveStatus positionMove = PositionMoveStatus::Idle;
+    double positionTargetDegrees = 0;
+    std::uint32_t positionMoveStartedAt = 0;
 
 public:
     struct PositionDegrees {
@@ -46,6 +52,11 @@ public:
     // Homes once by lowering to the bottom stop, then tares both encoders.
     bool homeIfNeeded();
     std::optional<PositionDegrees> getPositionDegrees() const;
+
+    // Starts a move in motor encoder degrees from home. Poll while moving.
+    bool startPositionMove(double targetDegrees);
+    PositionMoveStatus updatePositionMove();
+    PositionMoveStatus positionMoveStatus() const;
 
     // Blocking, timed fold sequence. Does not read or zero any sensor.
     void foldInSize(Wrist& wrist);
