@@ -352,7 +352,6 @@ void update_intake_pick_up() {
         }
 
     } else if (intakePickupStep == IntakePickupStep::Feeding && elapsed >= intakePickupFeedMs) {
-        intake.stop();
         lift.manual(-100);
         intakePickupStep = IntakePickupStep::Lowering;
         intakePickupStepStartedMs = now;
@@ -375,7 +374,7 @@ void update_intake_pick_up() {
         lift.manual(100);
         intakePickupStep = IntakePickupStep::Raising;
         intakePickupStepStartedMs = pros::millis();
-
+        intake.stop();
     } else if (intakePickupStep == IntakePickupStep::Raising && elapsed >= pickupRaiseMs) {
         lift.stop();
         intakePickupStep = IntakePickupStep::Idle;
@@ -840,6 +839,8 @@ static void dropStack() {
     pros::delay(300);
     lift.stop();
     claw.open();
+    pros::delay(100);
+    lift.getMotorGroup().move_absolute(185, 90);
 }
 
 void fast_near_goal() {
@@ -860,7 +861,7 @@ void fast_near_goal() {
     chassis.waitUntilDone();
     
     // Start lifting up
-    liftToStage(lift, 4);
+    liftToStage(lift, 5);
 
     chassis.swingToHeading(-90, DriveSide::LEFT, 1000, {.minSpeed = 80, .earlyExitRange = 4});
     while (chassis.isInMotion()) {
@@ -878,7 +879,7 @@ void fast_near_goal() {
     chassis.waitUntilDone();
 
     chassis.arcade(40, 0, true);
-    pros::delay(250);
+    pros::delay(400);
     chassis.arcade(0, 0, true);
 
     dropStack();
@@ -916,7 +917,7 @@ void autonskills2() {
     chassis.setPose(0, 0, 0);
     
     fast_near_goal();
-    chassis.moveToPoint(-2.0, 12.5, 2000, {.forwards = false, .maxSpeed = 80});
+    chassis.moveToPoint(-2.0, 12.0, 2000, {.forwards = false, .maxSpeed = 80});
     // Lower to the bottom stop and reset the lift encoders.
     lift.home();
     // Single Pin loader
@@ -930,6 +931,7 @@ void autonskills2() {
 
     // grab single pin
     claw.close();
+    pros::delay(100);
 
     // back out of loader
     chassis.arcade(-40, -30, true);
@@ -952,7 +954,7 @@ void autonskills2() {
         pros::delay(300);
         chassis.follow(skills_to_loader_txt, 6.0f, 4000, false);
         chassis.waitUntilDone();
-        driveSkillsWithHeading(-40, 0.0f, 800);
+        driveSkillsWithHeading(-40, 0.0f, 900);
 
         // intake
         startPreparedIntakePickup(autonPickupFeedMs);
@@ -969,22 +971,37 @@ void autonskills2() {
         // get off loader and then do distance position reset
         chassis.arcade(40, 0, true);
         const auto driveStart = pros::millis();
-        while (pros::millis() - driveStart < 300U) {
+        while (pros::millis()   - driveStart < 300U) {
             if (intake_pick_up_active()) update_intake_pick_up();
             pros::delay(10);
         }
         chassis.arcade(0, 0, true);
         chassis.turnToHeading(0, 250, {.maxSpeed = 60});
-        chassis.waitUntilDone();
+        while (chassis.isInMotion()) {
+            update_intake_pick_up();
+            pros::delay(10);
+        }
         resetPoseWithDistSensors(rightSideDistanceSensor.get(), frontDistanceSensor.get());
 
-        pickupTask();
-        // Start lifting up
-        liftToStage(lift, std::min(cycle + 2, static_cast<int>(constants::liftStageDegrees.size())));
+        const int scoringStage = cycle + 2;
+        bool liftStarted = cycle == 3;
+        if (liftStarted) {
+            // for the last cycle the we should wait for intake pickup to finish before moving to goal
+
+            pickupTask();
+            // Start lifting up
+            liftToStage(lift, scoringStage);
+        }
 
         // to goal
         chassis.follow(skills_to_goal_txt, 6.0f, 4000, true);
         while (chassis.isInMotion()) {
+            if (intake_pick_up_active()) update_intake_pick_up();
+            else if (!liftStarted) {
+                // Start lifting up
+                liftToStage(lift, scoringStage);
+                liftStarted = true;
+            }
             lift.updatePositionMove();
             pros::delay(10);
         }
@@ -992,7 +1009,7 @@ void autonskills2() {
             pros::delay(10);
         }
         chassis.waitUntilDone();
-        driveSkillsWithHeading(40, -55.0f, 750);
+        driveSkillsWithHeading(40, -55.0f, 750 + 25 * (cycle + 1) * (cycle + 1));
 
         dropStack();
     }
@@ -1025,8 +1042,8 @@ void autonskills2() {
     pros::delay(200);
     chassis.follow(skills_to_toggle_txt, 12.0f, 6000, false);
     chassis.waitUntilDone();
-    chassis.arcade(-24, 0, true);
-    pros::delay(300);
+    chassis.arcade(-35, 0, true);
+    pros::delay(400);
     chassis.arcade(0, 0, true);
 
     // Do the toggle here
@@ -1034,9 +1051,15 @@ void autonskills2() {
 
     chassis.follow(skills_toggle_to_mid_goal_txt, 12.0f, 5000, true);
     chassis.waitUntilDone();
-    chassis.arcade(30, 0, true);
-    pros::delay(300);
+
+    // the rest of this does not work, have to fix
+
+    // lift a bit more here
+    liftToStage(lift, 3);
+    chassis.arcade(35, 0, true);
+    pros::delay(400);
     chassis.arcade(0, 0, true);
+    lift.stop();
 
     return;
 }
@@ -1140,7 +1163,7 @@ bool old_autonskills() {
             pros::delay(10);
         }
         chassis.waitUntilDone();
-        if (!liftToStage(lift, i + 1)) return false;
+        if (!liftToStage(lift, i + 2)) return false;
         using LiftMove = Lift::PositionMoveStatus;
 
         chassis.turnToHeading(-30, 2000, {.minSpeed = 75, .earlyExitRange = 3});
