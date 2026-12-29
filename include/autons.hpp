@@ -41,19 +41,10 @@ bool alignByClawDistance();
 void toggleDriveSequence();
 bool old_autonskills();
 void autonskills2();
-// Pass two right-facing distance sensors to measure the gap.
-// wallHeadingDeg is the LemLib heading parallel to the wall, in degrees.
-// Positive milliseconds drive forward. Negative milliseconds drive backward.
-// Steering gains are turn command per millimeter of gap error and per radian of angle error.
-// Returns true if the run finishes and both readings are within 5 mm of the gap.
-bool TwoDSensorWallFollow(pros::Distance& frontSensor, pros::Distance& rearSensor,
-                         int travelMs, float targetGapMm, float wallHeadingDeg,
-                         float turnPerMm, float turnPerRadian);
 void fast_near_goal();
 // Starts the requested scoring stage. Call lift.updatePositionMove() while it moves.
 bool liftToStage(Lift& targetLift, int stage);
 void pickupTask();
-void fast_far_goal();
 void trial_skills();
 void start_intake_pick_up();
 // Starts matchload prep and pickup without blocking driver control.

@@ -49,7 +49,9 @@ public:
     // Blocking; returns true on stall detection, false on timeout/sensor error.
     bool lowerUntilStopped(int timeoutMs = 2000, int loweringPower = 80);
 
-    // Homes once by lowering to the bottom stop, then tares both encoders.
+    // Lowers to the bottom stop and tares both encoders, even if already homed.
+    bool home();
+    // Skips homing if both encoders already have a home reference.
     bool homeIfNeeded();
     std::optional<PositionDegrees> getPositionDegrees() const;
 

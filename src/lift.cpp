@@ -148,8 +148,12 @@ bool Lift::lowerUntilStopped(int timeoutMs, int loweringPower) {
 }
 
 bool Lift::homeIfNeeded() {
-    if (homed) return true;
+    return homed || home();
+}
+
+bool Lift::home() {
     if (pros::competition::is_disabled()) return false;
+    homed = false;
 
     if (leftMotor.set_encoder_units(pros::E_MOTOR_ENCODER_DEGREES) != 1 ||
         rightMotor.set_encoder_units(pros::E_MOTOR_ENCODER_DEGREES) != 1) return false;

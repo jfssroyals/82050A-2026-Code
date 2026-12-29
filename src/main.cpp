@@ -473,6 +473,8 @@ void opcontrol() {
             sideToggleState = SideToggleState::Idle;
             autoGrabState = AutoGrabState::DISARMED;
             autonskills2();
+            chassis.setBrakeMode(pros::E_MOTOR_BRAKE_COAST);
+
 
             chassis.setBrakeMode(drivetrainLocked ? pros::E_MOTOR_BRAKE_HOLD
                                                   : pros::E_MOTOR_BRAKE_COAST);

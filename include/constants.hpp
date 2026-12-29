@@ -7,7 +7,7 @@ namespace constants {
     constexpr int objectDetectionMaxMm = 115;
 
     // Starting scoring positions in motor encoder degrees from the homed bottom.
-    constexpr int matchloadLiftDegrees = 230;
+    constexpr int matchloadLiftDegrees = 190;
     constexpr std::array<int, 4> liftStageDegrees{matchloadLiftDegrees, 720, 1170, 1620};
 
     constexpr float wallToleranceMm = 5.0f;
