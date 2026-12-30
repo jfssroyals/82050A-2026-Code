@@ -490,10 +490,32 @@ bool turnToStack(StackSearchDirection direction, double heading, double headingT
 }
 
 void new_three_stack() {
+    chassis.setBrakeMode(pros::motor_brake_mode_e::E_MOTOR_BRAKE_BRAKE);
     chassis.setPose(0, 0, 0);
-    chassis.arcade(120, 100, true);
-    pros::delay(600);
+    
+    // curve into goal and score single pin
+    chassis.arcade(127, 105, true);
+    pros::delay(550);
+    chassis.arcade(40, 10, true);
+    pros::delay(450);
     chassis.arcade(0, 0);
+
+    // move to side stack before doing grabbing motion
+    chassis.moveToPoint(5.5, 12.1, 2000);
+    chassis.waitUntilDone();
+
+    chassis.turnToPoint(15.2, 4.7, 2000);
+    chassis.waitUntilDone();
+    chassis.moveToPoint(15.2, 4.7, 2000);
+    chassis.waitUntilDone();
+
+    //5.5, 12.1, 78.8
+
+    //4.8, 11.4, 128.6
+
+    //14.5, 3.3
+
+    
 }
 
 void threeStack() {
