@@ -32,6 +32,7 @@ OpticalColor classifyOpticalHue(double hue);
 void twoStackAWP();
 void twoStack();
 void threeStack();
+void new_three_stack();
 void auto_Side_Toggle(AllianceColor targetColor);
 enum class StackSearchDirection { Left, Right };
 bool turnToStack(StackSearchDirection direction);

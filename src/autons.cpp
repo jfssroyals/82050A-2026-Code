@@ -15,6 +15,7 @@
 extern pros::Imu imu;
 extern pros::MotorGroup leftMotors;
 extern pros::MotorGroup rightMotors;
+extern lemlib::ExpoDriveCurve steerCurve;
 ASSET(skills_to_goal_txt);
 ASSET(skills_to_loader_txt);
 ASSET(skills_to_toggle_txt);
@@ -488,6 +489,13 @@ bool turnToStack(StackSearchDirection direction, double heading, double headingT
     return findStackByTurning(direction, centerMm, targetHeading, heading, headingTolerance);
 }
 
+void new_three_stack() {
+    chassis.setPose(0, 0, 0);
+    chassis.arcade(120, 100, true);
+    pros::delay(600);
+    chassis.arcade(0, 0);
+}
+
 void threeStack() {
     chassis.setPose(0, 0, 0);
 
@@ -499,14 +507,14 @@ void threeStack() {
     
     // Go into the goal and score the first pin
     lift.getMotorGroup().set_brake_mode_all(pros::E_MOTOR_BRAKE_HOLD);
-    chassis.arcade(127, -114); //100, -80
+    chassis.arcade(127, -79, true);
     pros::delay(100);
     lift.unfold(wrist, 300);
     // Finish the 1000 ms drive after the 300 ms lift raise.
     pros::delay(600); //800
-    chassis.arcade(0, 0);
+    chassis.arcade(0, 0, true);
     lift.stop();
-    chassis.arcade(127, 0);//127,0
+    chassis.arcade(127, 0, true);
     lift.getMotorGroup().set_brake_mode_all(pros::E_MOTOR_BRAKE_COAST);
     lift.manual(-40);//-40
     pros::delay(500);
@@ -514,19 +522,23 @@ void threeStack() {
     pros::delay(100);
     claw.open();
     pros::delay(200);
-    chassis.arcade(0, 0);
+    chassis.arcade(0, 0, true);
     pros::delay(300);
+    return;      
     
     // Going into first stack
     chassis.moveToPoint(-6.6, 17.0, 1000, {.forwards = false, .minSpeed = 30, .earlyExitRange = 0.5}, false);
-    chassis.turnToHeading(20, 1000, {.minSpeed = 25, .earlyExitRange = 3}, false);
+    // Swing 60 degrees clockwise around the right side.
+    const float swingHeading = chassis.getPose().theta + 60.0f;
+    chassis.swingToHeading(swingHeading, lemlib::DriveSide::RIGHT, 1500,
+                           {.direction = lemlib::AngularDirection::CW_CLOCKWISE}, false);
 
     // Forward before curving.
     chassis.moveToPoint(-6, 19, 1000, {.minSpeed = 30, .earlyExitRange = 0.5}, false);
     // return;
-    chassis.arcade(95, 102);
+    chassis.arcade(55, 51, true);
     pros::delay(800);
-    chassis.arcade(0, 0);
+    chassis.arcade(0, 0, true);
     // return;
     //Non auto Claw Close
     claw.close();
@@ -545,9 +557,9 @@ void threeStack() {
     chassis.turnToHeading(-2, 1000, {.minSpeed = 45, .earlyExitRange = 3}, false);
     
     // lower lift once at base
-    chassis.arcade(127, 0);
+    chassis.arcade(127, 0, true);
     pros::delay(600);
-    chassis.arcade(0, 0);
+    chassis.arcade(0, 0, true);
     pros::delay(50);
     lift.manual(-80);
     pros::delay(300);
@@ -570,10 +582,10 @@ void threeStack() {
     chassis.turnToHeading(40, 3000, {.minSpeed = 100});
     chassis.waitUntilDone();
     // go into the goal and score
-    chassis.arcade(100, 0);
+    chassis.arcade(62, 0, true);
     pros::delay(700);
     lift.stop();
-    chassis.arcade(0, 0);
+    chassis.arcade(0, 0, true);
     lift.manual(-90);
     pros::delay(350);
     lift.manual(0);
@@ -596,11 +608,11 @@ void threeStack() {
     // Raise and score the second stack.
     lift.manual(127);
     chassis.turnToHeading(155, 3000, {.minSpeed = 80, .earlyExitRange = 5}, false);
-    chassis.arcade(127, 0);
+    chassis.arcade(127, 0, true);
     pros::delay(300);
     lift.stop();
     pros::delay(550);
-    chassis.arcade(50, 0);
+    chassis.arcade(16, 0, true);
     lift.manual(-80);
     pros::delay(300);
     lift.manual(0);
@@ -608,9 +620,9 @@ void threeStack() {
     pros::delay(500);
     
     // Auton skills part
-    chassis.arcade(-100, 0);
+    chassis.arcade(-62, 0, true);
     pros::delay(300);
-    chassis.arcade(0, 0);
+    chassis.arcade(0, 0, true);
     chassis.turnToHeading(180, 1500);
     lift.lowerUntilStopped();
     chassis.waitUntilDone();
@@ -643,10 +655,12 @@ void threeStack() {
             const float headingError = std::remainder(loaderHeading + headingOffset - heading, 360.0f);
             turn = static_cast<int>(std::round(std::clamp(2.0f * headingError, -25.0f, 25.0f)));
         }
-        chassis.arcade(-80, turn);
+        // Preserve the original response to the live heading correction.
+        const int linearTurn = static_cast<int>(std::round(steerCurve.curve(turn)));
+        chassis.arcade(-36, linearTurn, true);
         pros::delay(20);
     }
-    chassis.arcade(0, 0);
+    chassis.arcade(0, 0, true);
 }
 
 // coding first auton, in progress
@@ -915,6 +929,7 @@ void autonskills2() {
 
     // Use the skills heading frame, with the far-goal wall parallel to 0 degrees.
     chassis.setPose(0, 0, 0);
+    
     
     fast_near_goal();
     chassis.moveToPoint(-2.0, 12.0, 2000, {.forwards = false, .maxSpeed = 80});

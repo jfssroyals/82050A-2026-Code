@@ -473,6 +473,7 @@ void opcontrol() {
             sideToggleState = SideToggleState::Idle;
             autoGrabState = AutoGrabState::DISARMED;
             autonskills2();
+            // new_three_stack();
             chassis.setBrakeMode(pros::E_MOTOR_BRAKE_COAST);
 
 
