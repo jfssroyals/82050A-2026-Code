@@ -22,6 +22,11 @@ extern pros::Distance rightSideDistanceSensor;
 extern pros::Distance frontDistanceSensor;
 extern pros::Distance leftClawDistance;
 extern pros::Distance rightClawDistance;
+
+namespace pdStackPickup {
+// Starts closing the claw on approach and returns true after confirming pickup.
+bool run(pros::Distance& leftSensor, pros::Distance& rightSensor);
+}
 extern pros::Optical sideToggleOptical;  
 
 enum class AllianceColor { Red, Blue };

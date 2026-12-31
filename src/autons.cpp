@@ -10,6 +10,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <cstdio>
 #include <limits>
 
 extern pros::Imu imu;
@@ -29,6 +30,15 @@ namespace {
 constexpr int wallDistanceToXSign = -1;
 
 constexpr int stackSearchMaxMm = 800;
+
+static void dropStack() {
+    lift.manual(-80);
+    pros::delay(300);
+    lift.stop();
+    claw.open();
+    pros::delay(100);
+    lift.getMotorGroup().move_absolute(185, 90);
+}
 
 int readStableWallDistanceMm() {
     int samples[5];
@@ -69,8 +79,7 @@ bool findStackByTurning(StackSearchDirection direction, int& centerMm, double& t
     bool found = false;
     chassis.setBrakeMode(pros::E_MOTOR_BRAKE_HOLD);
 
-    while (pros::millis() - start < searchTimeoutMs &&
-           !controller.get_digital(pros::E_CONTROLLER_DIGITAL_X)) {
+    while (pros::millis() - start < searchTimeoutMs) {
         const int center = distanceSensor.get();
         if (center == PROS_ERR) break;
 
@@ -128,8 +137,7 @@ bool adjustement() {
 
     const auto start = pros::millis();
     const auto canContinue = [&] {
-        return pros::millis() - start < timeoutMs &&
-               !controller.get_digital(pros::E_CONTROLLER_DIGITAL_X);
+        return pros::millis() - start < timeoutMs;
     };
     const auto brakeAndSettle = [&] {
         const auto leftMode = leftMotors.get_brake_mode();
@@ -206,7 +214,7 @@ IntakePickupStep intakePickupStep = IntakePickupStep::Idle;
 std::uint32_t intakePickupStepStartedMs = 0;
 int driverPickupPrepPower = 0;
 constexpr int driverPickupDetectionMaxMm = 50;
-constexpr double driverPickupPrepHeightDeg = 185.0;
+constexpr double driverPickupPrepHeightDeg = 250.0;
 constexpr double driverPickupPrepToleranceDeg = 5.0;
 constexpr int driverPickupPrepMaxPower = 127;
 constexpr std::uint32_t driverPickupPrepTimeoutMs = 1500;
@@ -470,6 +478,12 @@ void toggleDriveSequence() {
 
 
 
+bool turnToStack(StackSearchDirection direction) {
+    int centerMm = 0;
+    double targetHeading = 0;
+    return findStackByTurning(direction, centerMm, targetHeading);
+}
+
 bool turnToStack(StackSearchDirection direction, double heading, double headingTolerance) {
     if (!std::isfinite(heading) || !(headingTolerance > 0 && headingTolerance <= 180)) {
         return false;
@@ -483,20 +497,28 @@ void new_three_stack() {
     chassis.setBrakeMode(pros::motor_brake_mode_e::E_MOTOR_BRAKE_BRAKE);
     chassis.setPose(0, 0, 0);
 
+    // toggle
+    intake.spinInward();
+    pros::delay(400);
+    intake.stop();
+
     // curve into goal and score single pin
     chassis.arcade(127, 110, true);
+    liftToStage(lift, 1);
     pros::delay(550);
     chassis.arcade(40, 10, true);
     pros::delay(500);
+    chassis.arcade(20, 0, true);
+    dropStack();
     chassis.arcade(0, 0, true);
-    claw.open();
 
     // move to side stack before doing grabbing motion
-    chassis.moveToPoint(5.5, 12.1, 1000);
+    chassis.moveToPoint(5.5, 12.1, 1000, {.minSpeed = 30, .earlyExitRange = 2});
+    lift.home();
     chassis.waitUntilDone();
-    chassis.turnToPoint(14.7, 4.7, 500);
+    chassis.turnToPoint(16.0, 4.7, 500, {.minSpeed = 30, .earlyExitRange = 5});
     chassis.waitUntilDone();
-    chassis.moveToPoint(14.7, 4.7, 1000);
+    chassis.moveToPoint(16.0, 4.7, 1000);
     chassis.waitUntilDone();
 
     // Project the claw sensor reading onto the wall normal before looking for a dip.
@@ -506,29 +528,91 @@ void new_three_stack() {
         return (distanceSensor.get() + 7.5f * 25.4f) * std::cos(angle);
     };
     const float backgroundMm = wallNormalMm();
-    chassis.tank(40, -40, true);
+    chassis.tank(20, -20, true);
     for (const auto start = pros::millis();
          pros::millis() - start < 800;
          pros::delay(5)) {
-        if (backgroundMm - wallNormalMm() >= 10.0f) break;
+        if (backgroundMm - wallNormalMm() >= 5.0f) break;
     }
-    chassis.tank(-30, 30, true);
+    chassis.arcade(80, 0, true);
     pros::delay(100);
-    chassis.arcade(40, 0, true);
+    lift.manual(-40);
+    chassis.arcade(60, 20, true);
     pros::delay(200);
-    lift.manual(-20);
-    chassis.arcade(40, 20, true);
-    pros::delay(300);
-    chassis.arcade(0, 0);
     claw.close();
+    pros::delay(50);
+    chassis.arcade(0, 0, true);
 
-    //5.5, 12.1, 78.8
+    // back up in an arc
+    liftToStage(lift, 2);
+    chassis.arcade(-60, -20, true);
+    pros::delay(550);
+    chassis.arcade(0, 0, true);
 
-    //4.8, 11.4, 128.6
+    // turn to face goal
+    chassis.turnToPoint(12.3f, 13.3f, 750, {.maxSpeed = 80, .minSpeed = 10, .earlyExitRange = 5});
+    chassis.waitUntilDone();
+    // go to goal
+    chassis.moveToPoint(12.3f, 13.3f, 1000, {.maxSpeed = 80, .minSpeed = 40, .earlyExitRange = 5});
+    chassis.waitUntilDone();
+    chassis.arcade(30, 0, true);
+    pros::delay(500);
+    chassis.arcade(0, 0, true);
+    dropStack();
 
-    //14.5, 3.3
+    // turn to and go to next stack
+    chassis.moveToPoint(2.0, 11.2, 1000, {.forwards = false, .maxSpeed = 120, .minSpeed = 30, .earlyExitRange = 3});
+    // then turn to 45 deg
+    chassis.turnToHeading(45, 750, {.maxSpeed = 120, .minSpeed = 20, .earlyExitRange = 5});
+    lift.home();
+    chassis.waitUntilDone();
+    // pd stack pickup
+    turnToStack(StackSearchDirection::Left);
+    lift.manual(-40);
+    pdStackPickup::run(leftClawDistance, rightClawDistance);
+    liftToStage(lift, 3);
+    chassis.arcade(80, 0, true);
+    pros::delay(150);
+    chassis.arcade(0, 0, true);
 
-    
+    // turn to face goal
+    chassis.turnToPoint(22.6f, 23.4f, 1000, {.maxSpeed = 120, .minSpeed = 10, .earlyExitRange = 15});
+    // go to goal
+    chassis.moveToPoint(22.6f, 23.4f, 1000, {.maxSpeed = 120, .minSpeed = 40, .earlyExitRange = 8});
+    chassis.waitUntilDone();
+    chassis.arcade(30, 0, true);
+    pros::delay(500);
+    chassis.arcade(0, 0, true);
+    dropStack();
+
+    // back up from goal
+    chassis.arcade(-60, 0, true);
+    pros::delay(300);
+    chassis.arcade(0, 0, true);
+
+    chassis.turnToPoint(38.2f, 20.0f, 1000, {.maxSpeed = 120, .minSpeed = 20, .earlyExitRange = 5});
+    lift.home();
+    chassis.waitUntilDone();
+    chassis.arcade(0, 0, true);
+    // pd stack pickup
+    turnToStack(StackSearchDirection::Left);
+    lift.manual(-40);
+    pdStackPickup::run(leftClawDistance, rightClawDistance);
+    liftToStage(lift, 4);
+    chassis.arcade(80, 0, true);
+    pros::delay(100);
+    chassis.arcade(0, 0, true);
+
+    // turn to and go to goal and score
+    chassis.turnToPoint(31.9f, 15.0f, 1000, {.maxSpeed = 120, .minSpeed = 10, .earlyExitRange = 10});
+    chassis.waitUntilDone();
+    chassis.moveToPoint(31.9f, 15.0f, 1000, {.maxSpeed = 120, .minSpeed = 40, .earlyExitRange = 5});
+    chassis.waitUntilDone();
+    chassis.arcade(30, 0, true);
+    pros::delay(500);
+    chassis.arcade(0, 0, true);
+    dropStack();
+    lift.getMotorGroup().move_voltage(0);
 }
 
 void threeStack() {
@@ -883,15 +967,6 @@ void twoStack() {
 //---------------------------------------------------------------------------------//
 //                             AUTON SKILLS                                       //
 //-------------------------------------------------------------------------------//
-
-static void dropStack() {
-    lift.manual(-80);
-    pros::delay(300);
-    lift.stop();
-    claw.open();
-    pros::delay(100);
-    lift.getMotorGroup().move_absolute(185, 90);
-}
 
 void fast_near_goal() {
     startPreparedIntakePickup(autonPickupFeedMs);

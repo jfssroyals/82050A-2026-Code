@@ -7,8 +7,8 @@ namespace constants {
     constexpr int objectDetectionMaxMm = 115;
 
     // Matchload height followed by the four scoring heights, in motor encoder degrees.
-    constexpr int matchloadLiftDegrees = 190;
-    constexpr std::array<int, 5> liftStageDegrees{matchloadLiftDegrees, 400, 720, 1170, 1620};
+    constexpr int matchloadLiftDegrees = 390;
+    constexpr std::array<int, 5> liftStageDegrees{matchloadLiftDegrees, 600, 920, 1370, 1820};
 
     constexpr float wallToleranceMm = 5.0f;
     constexpr float wallHeadingToleranceDeg = 5.0f;

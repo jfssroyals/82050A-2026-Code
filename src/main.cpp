@@ -28,14 +28,14 @@ Lift lift(-9, 2);
 
 Intake intake(1);
 
-pros::Distance distanceSensor(7);
+pros::Distance distanceSensor(6);
 pros::Distance objectSensor(4);
 pros::Distance rightSideDistanceSensor(11);
 pros::Distance frontDistanceSensor(3);
-pros::Distance leftClawDistance(5);
-pros::Distance rightClawDistance(6);
+pros::Distance leftClawDistance(8);
+pros::Distance rightClawDistance(7);
 
-pros::Optical sideToggleOptical(8);
+pros::Optical sideToggleOptical(5);
 
 namespace {
 constexpr int sideToggleOuttakeSpeed = 127;
@@ -450,6 +450,9 @@ void opcontrol() {
     bool automaticSideToggleEnabled = false;
     auto sideToggleState = SideToggleState::Idle;
     std::uint32_t sideToggleReverseStartedAt = 0;
+    constexpr std::uint32_t downIntakeDurationMs = 200;
+    bool downIntakeActive = false;
+    std::uint32_t downIntakeStartedAt = 0;
 
     AutoGrabState autoGrabState = AutoGrabState::ARMED;
     std::uint32_t distanceClearStart = 0;
@@ -458,6 +461,10 @@ void opcontrol() {
 
         if (controller.get_digital_new_press(pros::E_CONTROLLER_DIGITAL_UP) == 1 &&
             !pros::competition::is_connected()) {
+            if (downIntakeActive) {
+                intake.stop();
+                downIntakeActive = false;
+            }
             cancel_intake_pick_up();
             lift.stop();
             chassis.arcade(0, 0);
@@ -509,22 +516,40 @@ void opcontrol() {
         }
 
 
+        // Down = spin intake inward for 200 ms
+        if (controller.get_digital_new_press(pros::E_CONTROLLER_DIGITAL_DOWN) == 1) {
+            cancel_intake_pick_up();
+            sideToggleState = SideToggleState::Idle;
+            intake.spinInward();
+            downIntakeStartedAt = pros::millis();
+            downIntakeActive = true;
+        }
+
         // =========================================
         // B = matchload ready and sensor-triggered pickup
         // =========================================
 
         if (controller.get_digital_new_press(
                 pros::E_CONTROLLER_DIGITAL_B)) {
+            downIntakeActive = false;
             sideToggleState = SideToggleState::Idle;
             start_driver_intake_pick_up();
         }
 
+
+        // A = spin intake inward
+        if (controller.get_digital_new_press(pros::E_CONTROLLER_DIGITAL_A) == 1) {
+            downIntakeActive = false;
+            cancel_intake_pick_up();
+            sideToggleState = SideToggleState::Idle;
+            intake.spinInward();
+        }
+
+        // Spin intake outward
         if (controller.get_digital_new_press(
                 pros::E_CONTROLLER_DIGITAL_Y)) {
+            downIntakeActive = false;
             cancel_intake_pick_up();
-            claw.open();
-            wrist.moveDOWN();
-            sideToggleState = SideToggleState::Idle;
             intake.spinOutward();
         }
 
@@ -624,13 +649,18 @@ void opcontrol() {
             automaticSideToggleEnabled = !automaticSideToggleEnabled;
         }
 
-        // X = stop the intake and cancel either intake sequence.
+        // X = stop the intake and cancel intake sequences.
         if (controller.get_digital(
                 pros::E_CONTROLLER_DIGITAL_X)) {
-
+            downIntakeActive = false;
             sideToggleState = SideToggleState::Idle;
             cancel_intake_pick_up();
             intake.stop();
+        } else if (downIntakeActive) {
+            if (pros::millis() - downIntakeStartedAt >= downIntakeDurationMs) {
+                intake.stop();
+                downIntakeActive = false;
+            }
         } else if (!automaticSideToggleEnabled) {
             if (sideToggleState != SideToggleState::Idle) {
                 intake.stop();
@@ -665,17 +695,12 @@ void opcontrol() {
         // LIFT CONTROL
         // =========================================
 
-        const bool lowerLiftPressed =
-            controller.get_digital_new_press(pros::E_CONTROLLER_DIGITAL_DOWN) == 1;
         if (controller.get_digital(pros::E_CONTROLLER_DIGITAL_R1)) {
             cancel_intake_pick_up();
             lift.manual(127);
         } else if (controller.get_digital(pros::E_CONTROLLER_DIGITAL_R2)) {
             cancel_intake_pick_up();
             lift.manual(-127);
-        } else if (lowerLiftPressed && !lift.isLowering()) {
-            cancel_intake_pick_up();
-            lift.startLoweringUntilStopped(2000, 127);
         } else if (lift.isLowering()) {
             lift.updateLoweringUntilStopped();
         } else if (!intake_pick_up_active()) {
@@ -683,10 +708,7 @@ void opcontrol() {
         }
 
 
-void start_driver_intake_pick_up();
-void update_intake_pick_up();
-void cancel_intake_pick_up();
-bool intake_pick_up_active();        
+        update_intake_pick_up();
         pros::delay(5);
     }
 }
