@@ -413,13 +413,6 @@ void autonomous() {
         case 1:
             threeStack();
             break;
-        case 4:
-            if (!old_autonskills()) {
-                pros::lcd::print(5, "Skills stopped early");
-                controller.rumble("---");
-                return;
-            }
-            break;
         default:
             pros::lcd::print(5, "Invalid auton ID!");
             controller.rumble("---");
@@ -430,8 +423,6 @@ void autonomous() {
 
     pros::lcd::print(5, "Auton completed!");
     controller.rumble("..");
-
-    match_load_ready();
 
 }
 
@@ -692,7 +683,10 @@ void opcontrol() {
         }
 
 
-        update_intake_pick_up();
+void start_driver_intake_pick_up();
+void update_intake_pick_up();
+void cancel_intake_pick_up();
+bool intake_pick_up_active();        
         pros::delay(5);
     }
 }

@@ -22,7 +22,7 @@ extern pros::Distance rightSideDistanceSensor;
 extern pros::Distance frontDistanceSensor;
 extern pros::Distance leftClawDistance;
 extern pros::Distance rightClawDistance;
-extern pros::Optical sideToggleOptical;
+extern pros::Optical sideToggleOptical;  
 
 enum class AllianceColor { Red, Blue };
 enum class OpticalColor { Unknown, Red, Yellow, Blue };
@@ -35,22 +35,21 @@ void threeStack();
 void new_three_stack();
 void auto_Side_Toggle(AllianceColor targetColor);
 enum class StackSearchDirection { Left, Right };
+
+//confusion for the beow 2:
 bool turnToStack(StackSearchDirection direction);
-// Heading and tolerance are in LemLib field degrees.
 bool turnToStack(StackSearchDirection direction, double heading, double headingTolerance);
+
 bool alignByClawDistance();
 void toggleDriveSequence();
-bool old_autonskills();
 void autonskills2();
 void fast_near_goal();
 // Starts the requested scoring stage. Call lift.updatePositionMove() while it moves.
 bool liftToStage(Lift& targetLift, int stage);
 void pickupTask();
-void trial_skills();
 void start_intake_pick_up();
 // Starts matchload prep and pickup without blocking driver control.
 void start_driver_intake_pick_up();
 void update_intake_pick_up();
 void cancel_intake_pick_up();
 bool intake_pick_up_active();
-void match_load_ready();
