@@ -16,6 +16,7 @@ extern pros::Imu imu;
 extern pros::MotorGroup leftMotors;
 extern pros::MotorGroup rightMotors;
 extern lemlib::ExpoDriveCurve steerCurve;
+ASSET(new_three_stack_to_goal_txt);
 ASSET(skills_to_goal_txt);
 ASSET(skills_to_loader_txt);
 ASSET(skills_to_toggle_txt);
@@ -492,22 +493,45 @@ bool turnToStack(StackSearchDirection direction, double heading, double headingT
 void new_three_stack() {
     chassis.setBrakeMode(pros::motor_brake_mode_e::E_MOTOR_BRAKE_BRAKE);
     chassis.setPose(0, 0, 0);
-    
+
     // curve into goal and score single pin
-    chassis.arcade(127, 105, true);
+    chassis.arcade(127, 110, true);
     pros::delay(550);
     chassis.arcade(40, 10, true);
-    pros::delay(450);
-    chassis.arcade(0, 0);
+    pros::delay(500);
+    chassis.arcade(0, 0, true);
+    claw.open();
 
     // move to side stack before doing grabbing motion
-    chassis.moveToPoint(5.5, 12.1, 2000);
+    chassis.moveToPoint(5.5, 12.1, 1000);
+    chassis.waitUntilDone();
+    chassis.turnToPoint(14.7, 4.7, 500);
+    chassis.waitUntilDone();
+    chassis.moveToPoint(14.7, 4.7, 1000);
     chassis.waitUntilDone();
 
-    chassis.turnToPoint(15.2, 4.7, 2000);
-    chassis.waitUntilDone();
-    chassis.moveToPoint(15.2, 4.7, 2000);
-    chassis.waitUntilDone();
+    // Project the claw sensor reading onto the wall normal before looking for a dip.
+    constexpr float wallHeading = 180.0f;
+    const auto wallNormalMm = [&] {
+        const float angle = lemlib::degToRad(chassis.getPose().theta - wallHeading);
+        return (distanceSensor.get() + 7.5f * 25.4f) * std::cos(angle);
+    };
+    const float backgroundMm = wallNormalMm();
+    chassis.tank(40, -40, true);
+    for (const auto start = pros::millis();
+         pros::millis() - start < 800;
+         pros::delay(5)) {
+        if (backgroundMm - wallNormalMm() >= 10.0f) break;
+    }
+    chassis.tank(-30, 30, true);
+    pros::delay(100);
+    chassis.arcade(40, 0, true);
+    pros::delay(200);
+    lift.manual(-20);
+    chassis.arcade(40, 20, true);
+    pros::delay(300);
+    chassis.arcade(0, 0);
+    claw.close();
 
     //5.5, 12.1, 78.8
 
@@ -951,7 +975,6 @@ void autonskills2() {
 
     // Use the skills heading frame, with the far-goal wall parallel to 0 degrees.
     chassis.setPose(0, 0, 0);
-    
     
     fast_near_goal();
     chassis.moveToPoint(-2.0, 12.0, 2000, {.forwards = false, .maxSpeed = 80});

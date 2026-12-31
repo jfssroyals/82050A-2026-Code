@@ -32,8 +32,8 @@ pros::Distance distanceSensor(7);
 pros::Distance objectSensor(4);
 pros::Distance rightSideDistanceSensor(11);
 pros::Distance frontDistanceSensor(3);
-pros::Distance leftClawDistance(6);
-pros::Distance rightClawDistance(5);
+pros::Distance leftClawDistance(5);
+pros::Distance rightClawDistance(6);
 
 pros::Optical sideToggleOptical(8);
 

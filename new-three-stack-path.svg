@@ -1,0 +1,185 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1210 708" width="1210" height="708" role="img" aria-labelledby="title description">
+  <title id="title">New three stack pure pursuit path</title>
+  <desc id="description">Field view and local waypoint view of the new three stack route. The field view shows the right-wall toggle, blue loaders and goals, nearby pins and cups, and the robot's measured starting position. A dotted line connects the current path endpoint to the intended blue goal.</desc>
+  <style>
+    svg { --paper:#fff; --ink:#182637; --muted:#495b70; --line:#d9e1ea; --drive:#1260b2; --coast:#a34d13; --red:#b43e4a; --toggle:#9b740d; font-family:system-ui,sans-serif }
+    @media (prefers-color-scheme: dark) {
+      svg { --paper:#151c26; --ink:#eff4fa; --muted:#acbdd0; --line:#354459; --drive:#79b9ff; --coast:#ffb27e; --red:#ff8891; --toggle:#f1cc54 }
+    }
+    text { fill:var(--ink) }
+    .small { font-size:14px }
+    .muted { fill:var(--muted) }
+    .axis { fill:none; stroke:var(--muted); stroke-width:1.2 }
+    .grid { fill:none; stroke:var(--line); stroke-width:1 }
+    .drive,.coast { fill:none; stroke-width:3.5; stroke-linecap:round; stroke-linejoin:round }
+    .drive { stroke:var(--drive) }
+    .coast { stroke:var(--coast); stroke-dasharray:4 5 }
+    .drive-dot { fill:var(--drive) }
+    .coast-dot { fill:var(--coast) }
+    .field-floor { fill:var(--paper); stroke:var(--muted); stroke-width:1.4 }
+    .field-tape { fill:none; stroke:var(--line); stroke-width:2.5 }
+    .zone-blue,.zone-red { fill:none; stroke-width:1.4; opacity:.7 }
+    .zone-blue,.loader-blue { stroke:var(--drive) }
+    .zone-red,.loader-red { stroke:var(--red) }
+    .loader-blue,.loader-red { fill:var(--paper); stroke-width:1.6 }
+    .toggle { fill:none; stroke:var(--toggle); stroke-width:5; stroke-linecap:round }
+    .object-blue,.object-red,.object-neutral { fill:var(--paper); stroke-width:2.4 }
+    .object-blue { stroke:var(--drive) }
+    .object-red { stroke:var(--red) }
+    .object-neutral { stroke:var(--muted) }
+    .game-piece { fill:var(--muted) }
+    .robot { fill:var(--drive); fill-opacity:.14; stroke:var(--drive); stroke-width:1 }
+    .heading { fill:none; stroke:var(--ink); stroke-width:1.5; marker-end:url(#field-heading) }
+    .goal-bearing { fill:none; stroke:var(--muted); stroke-width:1.4; stroke-dasharray:2.5 3.5 }
+    .leader { fill:none; stroke:var(--muted); stroke-width:1 }
+  </style>
+  <rect width="1210" height="708" fill="var(--paper)"/>
+  <text x="36" y="38" font-size="22" font-weight="650">Override field · blue-side approach</text>
+  <text x="36" y="62" class="muted small">Field coordinates in inches from the lower-left inside corner</text>
+  <g aria-label="Override field with robot route and field objects">
+    <rect class="field-floor" x="47" y="95.58549999999997" width="484.41450000000003" height="484.41450000000003"/>
+    <polyline class="grid" points="126.73,580.00 126.73,95.59"/>
+    <polyline class="grid" points="47.00,500.27 531.41,500.27"/>
+    <polyline class="grid" points="207.98,580.00 207.98,95.59"/>
+    <polyline class="grid" points="47.00,419.02 531.41,419.02"/>
+    <polyline class="grid" points="289.19,580.00 289.19,95.59"/>
+    <polyline class="grid" points="47.00,337.81 531.41,337.81"/>
+    <polyline class="grid" points="370.44,580.00 370.44,95.59"/>
+    <polyline class="grid" points="47.00,256.56 531.41,256.56"/>
+    <polyline class="grid" points="451.69,580.00 451.69,95.59"/>
+    <polyline class="grid" points="47.00,175.31 531.41,175.31"/>
+    <polyline class="field-tape" points="86.95,175.31 289.19,337.81 491.46,500.27"/>
+    <polyline class="field-tape" points="86.95,500.27 289.19,337.81 491.46,175.31"/>
+    <polyline class="zone-blue" points="531.41,175.31 491.46,175.31 491.46,95.59"/>
+    <polyline class="zone-blue" points="531.41,500.27 491.46,500.27 491.46,580.00"/>
+    <polyline class="zone-red" points="47.00,175.31 86.95,175.31 86.95,95.59"/>
+    <polyline class="zone-red" points="47.00,500.27 86.95,500.27 86.95,580.00"/>
+    <polyline class="toggle" points="244.34,95.59 334.04,95.59"/>
+    <polyline class="toggle" points="244.34,580.00 334.04,580.00"/>
+    <polyline class="toggle" points="47.00,382.66 47.00,292.96"/>
+    <polyline class="toggle" points="531.41,382.66 531.41,292.96"/>
+    <rect class="loader-blue" x="518.5115" y="128.60199999999998" width="12.903000000000002" height="13.869"/>
+    <rect class="loader-blue" x="518.5115" y="533.1145" width="12.903000000000002" height="13.869"/>
+    <rect class="loader-red" x="47" y="128.60199999999998" width="12.903000000000002" height="13.869"/>
+    <rect class="loader-red" x="47" y="533.1145" width="12.903000000000002" height="13.869"/>
+    <circle class="object-neutral" cx="289.19000000000005" cy="337.80999999999995" r="9"/>
+    <circle class="object-neutral" cx="207.977" cy="175.315" r="9"/>
+    <circle class="object-neutral" cx="126.7295" cy="256.5625" r="9"/>
+    <circle class="object-neutral" cx="451.685" cy="419.023" r="9"/>
+    <circle class="object-neutral" cx="370.4375" cy="500.27049999999997" r="9"/>
+    <circle class="object-red" cx="126.7295" cy="419.023" r="9"/>
+    <circle class="object-red" cx="207.977" cy="500.27049999999997" r="9"/>
+    <circle class="object-blue" cx="370.4375" cy="175.315" r="9"/>
+    <circle class="object-blue" cx="451.685" cy="256.5625" r="9"/>
+    <circle class="game-piece" cx="451.685" cy="175.315" r="3.6"/>
+    <circle class="game-piece" cx="370.4375" cy="256.5625" r="3.6"/>
+    <circle class="game-piece" cx="289.19000000000005" cy="256.5625" r="3.6"/>
+    <circle class="game-piece" cx="525.9635000000001" cy="256.5625" r="3.6"/>
+    <circle class="game-piece" cx="525.9635000000001" cy="419.023" r="3.6"/>
+    <circle class="game-piece" cx="370.4375" cy="337.80999999999995" r="3.6"/>
+    <circle class="game-piece" cx="370.4375" cy="419.023" r="3.6"/>
+    <circle class="game-piece" cx="451.685" cy="500.27049999999997" r="3.6"/>
+    <circle class="game-piece" cx="370.4375" cy="101.03649999999993" r="3.6"/>
+    <rect class="robot" x="477.9395" y="309.4855" width="55.2" height="44.85"/>
+    <polyline class="goal-bearing" points="464.66,292.23 451.69,256.56"/>
+    <polyline class="drive" points="505.54,331.91 501.50,331.87 497.49,331.61 493.50,330.99 489.61,329.92 485.90,328.35 482.44,326.29 479.32,323.74 476.61,320.77 474.37,317.42 472.60,313.82 471.15,310.05 469.64,305.89 468.12,301.73 466.61,297.57 465.67,294.98"/>
+    <polyline class="coast" points="465.67,294.98 464.66,292.23"/>
+    <circle class="drive-dot" cx="505.53950000000003" cy="331.9105" r="4.5"/>
+    <circle class="coast-dot" cx="464.66" cy="292.23" r="4.5"/>
+    <defs>
+      <marker id="field-heading" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="5" markerHeight="5" orient="auto">
+        <path d="M0 0 8 4 0 8Z" fill="var(--ink)"/>
+      </marker>
+    </defs>
+    <polyline class="heading" points="505.54,331.91 484.84,331.91"/>
+    <polyline class="heading" points="464.66,292.23 457.34,272.13"/>
+    <g class="small">
+      <path class="leader" d="M531 136h12"/>
+      <text x="548" y="141" >Blue loader</text>
+      <path class="leader" d="M445.685 248.5625l-13-17h-26"/>
+      <text x="404.685" y="230.5625" text-anchor="end" font-weight="600">Blue scoring goal</text>
+      <text x="404.685" y="248.5625" class="muted" text-anchor="end">(117.30, 93.75)</text>
+      <path class="leader" d="M532 257h11"/>
+      <text x="548" y="254" >Pins / cups</text>
+      <path class="leader" d="M534 318h9"/>
+      <text x="548" y="323" >Wall toggle</text>
+      <path class="leader" d="M509.53950000000003 335.9105l23 31h13"/>
+      <text x="549" y="375" >Start</text>
+      <path class="leader" d="M460.66 296.23l-11 17h-25"/>
+      <text x="421.66" y="318.23" text-anchor="end">Path end · 11 in from goal</text>
+      <text x="43" y="100.58549999999997" text-anchor="end" class="muted">140.41</text>
+      <text x="47" y="601" text-anchor="middle" class="muted">0</text>
+      <text x="531.4145000000001" y="601" text-anchor="middle" class="muted">140.41</text>
+    </g>
+  </g>
+  <g class="small">
+    <path class="goal-bearing" d="M37 629h25"/>
+    <text x="69" y="634" >Direction to goal</text>
+    <path class="heading" d="M232 629h25"/>
+    <text x="267" y="634" >Path heading</text>
+    <text x="36" y="663" >Start center: (132.91, 71.91). Footprint: 16 × 13 in.</text>
+    <text x="36" y="684" class="muted">Offsets measured from the right and top inside walls.</text>
+  </g>
+  <path class="grid" d="M651 22v664"/>
+  <g transform="translate(650 0)">
+  <text x="36" y="38" font-size="22" font-weight="650">Local path detail</text>
+  <g class="small">
+    <path class="grid" d="M124 66V556.5"/>
+    <text x="124" y="578" text-anchor="middle">0</text>
+    <path class="grid" d="M214 66V556.5"/>
+    <text x="214" y="578" text-anchor="middle">3</text>
+    <path class="grid" d="M304 66V556.5"/>
+    <text x="304" y="578" text-anchor="middle">6</text>
+    <path class="grid" d="M394 66V556.5"/>
+    <text x="394" y="578" text-anchor="middle">9</text>
+    <path class="grid" d="M484 66V556.5"/>
+    <text x="484" y="578" text-anchor="middle">12</text>
+    <path class="grid" d="M94 516H484"/>
+    <text x="81" y="521" text-anchor="end">0</text>
+    <path class="grid" d="M94 426H484"/>
+    <text x="81" y="431" text-anchor="end">3</text>
+    <path class="grid" d="M94 336H484"/>
+    <text x="81" y="341" text-anchor="end">6</text>
+    <path class="grid" d="M94 246H484"/>
+    <text x="81" y="251" text-anchor="end">9</text>
+    <path class="grid" d="M94 156H484"/>
+    <text x="81" y="161" text-anchor="end">12</text>
+    <path class="grid" d="M94 66H484"/>
+    <text x="81" y="71" text-anchor="end">15</text>
+  </g>
+  <path class="axis" d="M94 66V556.5H484"/>
+  <text x="289" y="606" text-anchor="middle" font-size="15">Local X (in)</text>
+  <text x="40" y="310" text-anchor="middle" font-size="15" transform="rotate(-90 40 310)">Local Y (in)</text>
+  <g>
+    <polyline class="drive" points="124.00,516.00 124.36,480.84 126.58,445.98 131.98,411.33 141.31,377.52 154.93,345.18 172.90,315.12 195.01,287.97 220.87,264.42 249.97,244.95 281.35,229.56 314.05,216.99 350.23,203.82 386.41,190.65 422.59,177.51 445.15,169.29"/>
+    <polyline class="coast" points="445.15,169.29 469.09,160.56"/>
+    <circle class="drive-dot" cx="124.00" cy="516.00" r="4.5"/>
+    <circle class="drive-dot" cx="124.36" cy="480.84" r="2.7"/>
+    <circle class="drive-dot" cx="126.58" cy="445.98" r="2.7"/>
+    <circle class="drive-dot" cx="131.98" cy="411.33" r="2.7"/>
+    <circle class="drive-dot" cx="141.31" cy="377.52" r="2.7"/>
+    <circle class="drive-dot" cx="154.93" cy="345.18" r="2.7"/>
+    <circle class="drive-dot" cx="172.90" cy="315.12" r="2.7"/>
+    <circle class="drive-dot" cx="195.01" cy="287.97" r="2.7"/>
+    <circle class="drive-dot" cx="220.87" cy="264.42" r="2.7"/>
+    <circle class="drive-dot" cx="249.97" cy="244.95" r="2.7"/>
+    <circle class="drive-dot" cx="281.35" cy="229.56" r="2.7"/>
+    <circle class="drive-dot" cx="314.05" cy="216.99" r="2.7"/>
+    <circle class="drive-dot" cx="350.23" cy="203.82" r="2.7"/>
+    <circle class="drive-dot" cx="386.41" cy="190.65" r="2.7"/>
+    <circle class="drive-dot" cx="422.59" cy="177.51" r="2.7"/>
+    <circle class="coast-dot" cx="445.15" cy="169.29" r="4.5"/>
+    <circle class="coast-dot" cx="469.09" cy="160.56" r="4.5"/>
+  </g>
+  <path class="axis" stroke-linecap="round" stroke-linejoin="round" d="M108 511V445m-4 6 4-6 4 6"/>
+  <text x="135" y="521" class="small" font-weight="600">Start (0, 0) · 0°</text>
+  <text x="469.09" y="144.56" text-anchor="end" class="small" font-weight="600">End (11.50, 11.85)</text>
+  <g class="small">
+    <path class="drive" d="M38 642h22"/>
+    <text x="69" y="647">Powered waypoints</text>
+    <path class="coast" d="M250 642h22"/>
+    <text x="281" y="647">Zero-power waypoints</text>
+    <text x="36" y="680" class="muted">On the field sketch, local +Y points left and local +X points up.</text>
+  </g>
+  </g>
+</svg>
