@@ -354,7 +354,7 @@ void initialize() {
     // 3. MECHANISM INITIALIZATION
     // ==========================================
 
-    lift.homeIfNeeded();
+    lift.home();
     // claw.open();
 
     // pros::delay(1000);
@@ -398,31 +398,34 @@ void disabled() {
 
 
 void autonomous() {
-    const int selectedId = selector.getConfirmedAuton();
 
-    if (selectedId == -1) {
-        pros::lcd::print(5, "ERROR: No auton confirmed!");
-        controller.rumble("---");
-        return;
-    }
+    new_three_stack();
+    // three_stack_mirrored();
+    // const int selectedId = selector.getConfirmedAuton();
 
-    switch (selectedId) {
-        case 0:
-            twoStackAWP();
-            break;
-        case 1:
-            threeStack();
-            break;
-        default:
-            pros::lcd::print(5, "Invalid auton ID!");
-            controller.rumble("---");
-            return;
-    }
+    // if (selectedId == -1) {
+    //     pros::lcd::print(5, "ERROR: No auton confirmed!");
+    //     controller.rumble("---");
+    //     return;
+    // }
 
-    chassis.waitUntilDone();
+    // switch (selectedId) {
+    //     case 0:
+    //         twoStackAWP();
+    //         break;
+    //     case 1:
+    //         threeStack();
+    //         break;
+    //     default:
+    //         pros::lcd::print(5, "Invalid auton ID!");
+    //         controller.rumble("---");
+    //         return;
+    // }
 
-    pros::lcd::print(5, "Auton completed!");
-    controller.rumble("..");
+    // chassis.waitUntilDone();
+
+    // pros::lcd::print(5, "Auton completed!");
+    // controller.rumble("..");
 
 }
 
@@ -456,6 +459,9 @@ void opcontrol() {
 
     AutoGrabState autoGrabState = AutoGrabState::ARMED;
     std::uint32_t distanceClearStart = 0;
+    bool autoGrabLiftActive = false;
+    std::uint32_t autoGrabLiftStartedAt = 0;
+    constexpr std::uint32_t autoGrabLiftDurationMs = 100;
 
     while (true) {
 
@@ -466,6 +472,7 @@ void opcontrol() {
                 downIntakeActive = false;
             }
             cancel_intake_pick_up();
+            autoGrabLiftActive = false;
             lift.stop();
             chassis.arcade(0, 0);
             sideToggleState = SideToggleState::Idle;
@@ -483,7 +490,7 @@ void opcontrol() {
             }
         }
 
-        if (controller.get_digital_new_press(pros::E_CONTROLLER_DIGITAL_LEFT)) {
+        if (controller.get_digital_new_press(pros::E_CONTROLLER_DIGITAL_RIGHT)) {
             drivetrainLocked = !drivetrainLocked;
             const auto brakeMode = drivetrainLocked ? pros::E_MOTOR_BRAKE_HOLD
                                                     : pros::E_MOTOR_BRAKE_COAST;
@@ -533,6 +540,7 @@ void opcontrol() {
                 pros::E_CONTROLLER_DIGITAL_B)) {
             downIntakeActive = false;
             sideToggleState = SideToggleState::Idle;
+            autoGrabLiftActive = false;
             start_driver_intake_pick_up();
         }
 
@@ -602,6 +610,10 @@ void opcontrol() {
                         distance <= 60) {
 
                         claw.close();
+                        lift.manual(127);
+                        autoGrabLiftStartedAt = pros::millis();
+                        autoGrabLiftActive = true;
+
                         autoGrabState = AutoGrabState::DISARMED;
                     }
 
@@ -642,12 +654,12 @@ void opcontrol() {
 
 
         // =========================================
-        // Right arrow enables or disables automatic side-toggle rotation.
+        // Automatic side-toggle binding disabled. Right arrow controls drivetrain hold.
         // =========================================
 
-        if (controller.get_digital_new_press(pros::E_CONTROLLER_DIGITAL_RIGHT)) {
-            automaticSideToggleEnabled = !automaticSideToggleEnabled;
-        }
+        // if (controller.get_digital_new_press(pros::E_CONTROLLER_DIGITAL_RIGHT)) {
+        //     automaticSideToggleEnabled = !automaticSideToggleEnabled;
+        // }
 
         // X = stop the intake and cancel intake sequences.
         if (controller.get_digital(
@@ -697,10 +709,18 @@ void opcontrol() {
 
         if (controller.get_digital(pros::E_CONTROLLER_DIGITAL_R1)) {
             cancel_intake_pick_up();
+            autoGrabLiftActive = false;
             lift.manual(127);
         } else if (controller.get_digital(pros::E_CONTROLLER_DIGITAL_R2)) {
             cancel_intake_pick_up();
+            autoGrabLiftActive = false;
             lift.manual(-127);
+        } else if (autoGrabLiftActive) {
+            // Keep driving responsive while the auto-grab lift pulse runs.
+            if (pros::millis() - autoGrabLiftStartedAt >= autoGrabLiftDurationMs) {
+                lift.stop();
+                autoGrabLiftActive = false;
+            }
         } else if (lift.isLowering()) {
             lift.updateLoweringUntilStopped();
         } else if (!intake_pick_up_active()) {

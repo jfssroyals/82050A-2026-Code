@@ -38,6 +38,7 @@ void twoStackAWP();
 void twoStack();
 void threeStack();
 void new_three_stack();
+void three_stack_mirrored();
 void auto_Side_Toggle(AllianceColor targetColor);
 enum class StackSearchDirection { Left, Right };
 

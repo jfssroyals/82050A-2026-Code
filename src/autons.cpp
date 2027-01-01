@@ -214,7 +214,7 @@ IntakePickupStep intakePickupStep = IntakePickupStep::Idle;
 std::uint32_t intakePickupStepStartedMs = 0;
 int driverPickupPrepPower = 0;
 constexpr int driverPickupDetectionMaxMm = 50;
-constexpr double driverPickupPrepHeightDeg = 250.0;
+constexpr double driverPickupPrepHeightDeg = 300.0;
 constexpr double driverPickupPrepToleranceDeg = 5.0;
 constexpr int driverPickupPrepMaxPower = 127;
 constexpr std::uint32_t driverPickupPrepTimeoutMs = 1500;
@@ -536,7 +536,7 @@ void new_three_stack() {
     }
     chassis.arcade(80, 0, true);
     pros::delay(100);
-    lift.manual(-40);
+    lift.manual(-50);
     chassis.arcade(60, 20, true);
     pros::delay(200);
     claw.close();
@@ -613,6 +613,26 @@ void new_three_stack() {
     chassis.arcade(0, 0, true);
     dropStack();
     lift.getMotorGroup().move_voltage(0);
+}
+
+void three_stack_mirrored() {
+    chassis.setBrakeMode(pros::motor_brake_mode_e::E_MOTOR_BRAKE_BRAKE);
+    chassis.setPose(0, 0, 0);
+
+    // toggle
+    intake.spinInward();
+    pros::delay(400);
+    intake.stop();
+
+    // curve into goal and score single pin
+    chassis.arcade(127, -110, true);
+    liftToStage(lift, 1);
+    pros::delay(550);
+    chassis.arcade(40, -10, true);
+    pros::delay(500);
+    chassis.arcade(20, 0, true);
+    dropStack();
+    chassis.arcade(0, 0, true);
 }
 
 void threeStack() {
