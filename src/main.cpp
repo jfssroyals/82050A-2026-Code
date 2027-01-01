@@ -443,7 +443,7 @@ void opcontrol() {
     // DRIVER CONTROL INITIALIZATION
     // =========================================
 
-    if (!lift.homeIfNeeded()) std::puts("Lift homing failed. Pickup height unavailable.");
+    cancel_intake_pick_up();
     lift.getMotorGroup().set_brake_mode_all(pros::E_MOTOR_BRAKE_HOLD);
 
     bool drivetrainLocked = false;
@@ -471,7 +471,6 @@ void opcontrol() {
                 intake.stop();
                 downIntakeActive = false;
             }
-            cancel_intake_pick_up();
             autoGrabLiftActive = false;
             lift.stop();
             chassis.arcade(0, 0);
@@ -525,7 +524,6 @@ void opcontrol() {
 
         // Down = spin intake inward for 200 ms
         if (controller.get_digital_new_press(pros::E_CONTROLLER_DIGITAL_DOWN) == 1) {
-            cancel_intake_pick_up();
             sideToggleState = SideToggleState::Idle;
             intake.spinInward();
             downIntakeStartedAt = pros::millis();
@@ -533,22 +531,20 @@ void opcontrol() {
         }
 
         // =========================================
-        // B = matchload ready and sensor-triggered pickup
+        // B = lower the lift to the bottom without blocking driver control
         // =========================================
 
         if (controller.get_digital_new_press(
                 pros::E_CONTROLLER_DIGITAL_B)) {
-            downIntakeActive = false;
-            sideToggleState = SideToggleState::Idle;
             autoGrabLiftActive = false;
-            start_driver_intake_pick_up();
+            autoGrabState = AutoGrabState::DISARMED;
+            lift.startLoweringUntilStopped(2000, 127);
         }
 
 
         // A = spin intake inward
         if (controller.get_digital_new_press(pros::E_CONTROLLER_DIGITAL_A) == 1) {
             downIntakeActive = false;
-            cancel_intake_pick_up();
             sideToggleState = SideToggleState::Idle;
             intake.spinInward();
         }
@@ -557,7 +553,6 @@ void opcontrol() {
         if (controller.get_digital_new_press(
                 pros::E_CONTROLLER_DIGITAL_Y)) {
             downIntakeActive = false;
-            cancel_intake_pick_up();
             intake.spinOutward();
         }
 
@@ -568,16 +563,14 @@ void opcontrol() {
 
         if (controller.get_digital_new_press(pros::E_CONTROLLER_DIGITAL_L1)) {
 
-            cancel_intake_pick_up();
             wrist.toggle();
         }
 
         // CLAW: L2 overrides auto-grab, including when opening to score.
         const bool manualClawPressed = controller.get_digital_new_press(
             pros::E_CONTROLLER_DIGITAL_L2);
-        if (manualClawPressed) cancel_intake_pick_up();
-        // Let the pickup sequence control the claw while it is running.
-        if (intake_pick_up_active()) {
+        // Prevent auto-grab from interrupting the commanded lowering.
+        if (lift.isLowering()) {
             autoGrabState = AutoGrabState::DISARMED;
         }
         const int distance = distanceSensor.get();
@@ -666,7 +659,6 @@ void opcontrol() {
                 pros::E_CONTROLLER_DIGITAL_X)) {
             downIntakeActive = false;
             sideToggleState = SideToggleState::Idle;
-            cancel_intake_pick_up();
             intake.stop();
         } else if (downIntakeActive) {
             if (pros::millis() - downIntakeStartedAt >= downIntakeDurationMs) {
@@ -695,8 +687,7 @@ void opcontrol() {
             } else if (sideToggleState == SideToggleState::Rotating && !shouldRotate) {
                 intake.stop();
                 sideToggleState = SideToggleState::Idle;
-            } else if (sideToggleState == SideToggleState::Idle && shouldRotate &&
-                       !intake_pick_up_active()) {
+            } else if (sideToggleState == SideToggleState::Idle && shouldRotate) {
                 intake.spinOutward(sideToggleOuttakeSpeed);
                 sideToggleState = SideToggleState::Rotating;
             }
@@ -708,11 +699,9 @@ void opcontrol() {
         // =========================================
 
         if (controller.get_digital(pros::E_CONTROLLER_DIGITAL_R1)) {
-            cancel_intake_pick_up();
             autoGrabLiftActive = false;
             lift.manual(127);
         } else if (controller.get_digital(pros::E_CONTROLLER_DIGITAL_R2)) {
-            cancel_intake_pick_up();
             autoGrabLiftActive = false;
             lift.manual(-127);
         } else if (autoGrabLiftActive) {
@@ -723,12 +712,11 @@ void opcontrol() {
             }
         } else if (lift.isLowering()) {
             lift.updateLoweringUntilStopped();
-        } else if (!intake_pick_up_active()) {
+        } else {
             lift.stop();
         }
 
 
-        update_intake_pick_up();
         pros::delay(5);
     }
 }
