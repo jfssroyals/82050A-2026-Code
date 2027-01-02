@@ -33,6 +33,10 @@ enum class AllianceColor { Red, Blue };
 enum class OpticalColor { Unknown, Red, Yellow, Blue };
 OpticalColor classifyOpticalHue(double hue);
 
+// test functions
+void l_move();
+void turntTest();
+void moveTest();
 // auton routines
 void twoStackAWP();
 void twoStack();

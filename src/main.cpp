@@ -354,7 +354,8 @@ void initialize() {
     // 3. MECHANISM INITIALIZATION
     // ==========================================
 
-    lift.home();
+    // lift.home();
+
     // claw.open();
 
     // pros::delay(1000);
@@ -398,34 +399,32 @@ void disabled() {
 
 
 void autonomous() {
-
-    new_three_stack();
     // three_stack_mirrored();
-    // const int selectedId = selector.getConfirmedAuton();
+    const int selectedId = selector.getConfirmedAuton();
 
-    // if (selectedId == -1) {
-    //     pros::lcd::print(5, "ERROR: No auton confirmed!");
-    //     controller.rumble("---");
-    //     return;
-    // }
+    if (selectedId == -1) {
+        pros::lcd::print(5, "ERROR: No auton confirmed!");
+        controller.rumble("---");
+        return;
+    }
 
-    // switch (selectedId) {
-    //     case 0:
-    //         twoStackAWP();
-    //         break;
-    //     case 1:
-    //         threeStack();
-    //         break;
-    //     default:
-    //         pros::lcd::print(5, "Invalid auton ID!");
-    //         controller.rumble("---");
-    //         return;
-    // }
+    switch (selectedId) {
+        case 0:
+            twoStackAWP();
+            break;
+        case 1:
+            threeStack();
+            break;
+        default:
+            pros::lcd::print(5, "Invalid auton ID!");
+            controller.rumble("---");
+            return;
+    }
 
-    // chassis.waitUntilDone();
+    chassis.waitUntilDone();
 
-    // pros::lcd::print(5, "Auton completed!");
-    // controller.rumble("..");
+    pros::lcd::print(5, "Auton completed!");
+    controller.rumble("..");
 
 }
 
@@ -476,17 +475,18 @@ void opcontrol() {
             chassis.arcade(0, 0);
             sideToggleState = SideToggleState::Idle;
             autoGrabState = AutoGrabState::DISARMED;
-            // autonskills2();
-            new_three_stack();
-            chassis.setBrakeMode(pros::E_MOTOR_BRAKE_COAST);
+            //autonskills2();
+            l_move();
+            // new_three_stack();
+            //chassis.setBrakeMode(pros::E_MOTOR_BRAKE_COAST);
 
 
-            chassis.setBrakeMode(drivetrainLocked ? pros::E_MOTOR_BRAKE_HOLD
-                                                  : pros::E_MOTOR_BRAKE_COAST);
-            if (drivetrainLocked) {
-                leftMotors.move_relative(0, 100);
-                rightMotors.move_relative(0, 100);
-            }
+            // chassis.setBrakeMode(drivetrainLocked ? pros::E_MOTOR_BRAKE_HOLD
+            //                                       : pros::E_MOTOR_BRAKE_COAST);
+            // if (drivetrainLocked) {
+            //     leftMotors.move_relative(0, 100);
+            //     rightMotors.move_relative(0, 100);
+            // }
         }
 
         if (controller.get_digital_new_press(pros::E_CONTROLLER_DIGITAL_RIGHT)) {

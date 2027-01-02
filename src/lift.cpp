@@ -52,6 +52,7 @@ const pros::MotorGroup& Lift::getMotorGroup() const {
 }
 
 void Lift::stop() {
+    homing = false;
     loweringState = LoweringState::Idle;
     positionMove = PositionMoveStatus::Idle;
     liftMotors.brake();
@@ -63,6 +64,7 @@ void Lift::stop() {
 // =====================================================
 
 bool Lift::manual(double speed) {
+    homing = false;
     loweringState = LoweringState::Idle;
     positionMove = PositionMoveStatus::Idle;
     return liftMotors.move(speed) == 1;
@@ -152,18 +154,44 @@ bool Lift::homeIfNeeded() {
 }
 
 bool Lift::home() {
+    if (!startHoming()) return false;
+    while (isHoming()) {
+        pros::delay(10);
+        updateHoming();
+    }
+    return homed;
+}
+
+bool Lift::startHoming() {
     if (pros::competition::is_disabled()) return false;
+    if (isHoming()) return true;
     homed = false;
 
     if (leftMotor.set_encoder_units(pros::E_MOTOR_ENCODER_DEGREES) != 1 ||
         rightMotor.set_encoder_units(pros::E_MOTOR_ENCODER_DEGREES) != 1) return false;
 
-    if (!lowerUntilStopped(2000, 127) || pros::competition::is_disabled()) return false;
+    startLoweringUntilStopped(2000, 127);
+    homing = isLowering();
+    return homing;
+}
+
+bool Lift::isHoming() const {
+    return homing;
+}
+
+void Lift::updateHoming() {
+    if (!isHoming()) return;
+    if (pros::competition::is_disabled()) {
+        stop();
+        return;
+    }
+
+    updateLoweringUntilStopped();
+    if (loweringState != LoweringState::Stalled || pros::competition::is_disabled()) return;
 
     const auto leftTared = leftMotor.tare_position();
     const auto rightTared = rightMotor.tare_position();
     homed = leftTared == 1 && rightTared == 1;
-    return homed;
 }
 
 std::optional<Lift::PositionDegrees> Lift::getPositionDegrees() const {
@@ -177,7 +205,7 @@ std::optional<Lift::PositionDegrees> Lift::getPositionDegrees() const {
 }
 
 bool Lift::startPositionMove(double targetDegrees) {
-    constexpr int speedRpm = 550;
+    constexpr int speedRpm = 189;
     if (!std::isfinite(targetDegrees) || targetDegrees < 0 ||
         pros::competition::is_disabled() || !getPositionDegrees() ||
         leftMotor.move_absolute(targetDegrees, speedRpm) != 1 ||
@@ -199,7 +227,7 @@ Lift::PositionMoveStatus Lift::updatePositionMove() {
 
     constexpr double toleranceDegrees = 5;
     constexpr std::uint32_t startupMs = 400;
-    constexpr std::uint32_t timeoutMs = 2500;
+    constexpr std::uint32_t timeoutMs = 4500;
     const auto elapsed = pros::millis() - positionMoveStartedAt;
     const auto position = getPositionDegrees();
     auto result = PositionMoveStatus::Failed;

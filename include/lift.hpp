@@ -16,6 +16,7 @@ private:
     pros::Motor leftMotor;
     pros::Motor rightMotor;
     bool homed = false;
+    bool homing = false;
     enum class LoweringState { Idle, Moving, Stalled };
     LoweringState loweringState = LoweringState::Idle;
     std::int32_t leftAnchor = 0;
@@ -51,6 +52,10 @@ public:
 
     // Lowers to the bottom stop and tares both encoders, even if already homed.
     bool home();
+    // Non-blocking homing. Call updateHoming regularly while isHoming() is true.
+    bool startHoming();
+    void updateHoming();
+    bool isHoming() const;
     // Skips homing if both encoders already have a home reference.
     bool homeIfNeeded();
     std::optional<PositionDegrees> getPositionDegrees() const;
